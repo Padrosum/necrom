@@ -2,7 +2,7 @@
 
 ![PDDL](brand/banner.png)
 
-Linux'ta çalışan, Rust ve Blender ile sıfırdan yazılmış karanlık fantezi zar düellosu. Tarayıcıdaki [pdiceland](https://github.com/Padrosum/pdiceland) kurallarının yerli yeniden yazımıdır. GPL-3.0-or-later.
+Linux ve Android'de çalışan, Rust ve Blender ile sıfırdan yazılmış, PS2 görünümlü korku zar düellosu. Tarayıcıdaki [pdiceland](https://github.com/Padrosum/pdiceland) kurallarının yerli yeniden yazımıdır. GPL-3.0-or-later.
 
 ## Neden böyle
 
@@ -47,9 +47,22 @@ Sahne PS2 dönemi gibi çizilir. 3B kamera pencereden küçük bir tuvale (yakla
 
 On iki iblisin altısı Türk folklorundan: Cadı, Gulyabani, Albastı, Karakoncolos, Kör Rahibe, Örümcek Ana. Logo ve banner `blender/brand.py` + `tools/brand.py` ile üretilir (`brand/`).
 
-Korku sistemleri `crates/pddl/src/horror.rs` içindedir. İblisin başı rastgele seğirir, çenesi takırdar. Yenilgide mumlar söner, ekran kana çeker, iblis masaya atılıp çığlık atar, kamera sarsılır. Son canda kalp atışı başlar, karanlıktan ara sıra fısıltı gelir.
+Korku sistemleri `crates/pddl/src/horror.rs` içindedir. İblisin başı rastgele seğirir, çenesi takırdar, kolları ağır ağır sallanır, göğsü soluk alır. Atışta zara eğilir ve parmakları sabırsızca kıpırdar; düelloyu kaybedince geri savrulur. Kollar Blender'da `ArmL`/`ArmR` eklemlerine ayrılır. Yenilgide mumlar söner, ekran kana çeker, iblis masaya atılıp çığlık atar, kamera sarsılır. Son canda kalp atışı başlar, karanlıktan ara sıra fısıltı gelir.
+
+Menüdeki **Sakin mod** (R ya da `PDDL_CALM=1`) kamera sarsıntısını, nefes salınımını, ani baş seğirmesini ve mum sönmelerini kapatır.
+
+Arayüz [Hallmark](https://github.com/Nutlope/hallmark) ret kapılarına göre kuruldu: renk ve boşluk tek token bloğunda (`hud.rs`), başlık yüzü Noto Serif Display, orta noktalı meta dizisi ve uzun tire yok, her bilgi ekranda bir kez. Her tuş ipucu aynı zamanda dokunulabilir düğmedir.
 
 Hedef zayıf donanımda 60 kare/sn. Gölge haritası, MSAA ve ton eşleme yoktur; az sayıda gölgesiz nokta ışık ve doğrusal kara sis kullanılır. Bu makinede dikey eşitleme kapalıyken 1280×720 pencerede 200+ kare/sn ölçüldü.
+
+## İndir
+
+Hazır paketler [Releases](https://github.com/Padrosum/pddl/releases) sayfasında:
+
+- **Linux:** `PDDL-<sürüm>-x86_64.AppImage`. `chmod +x` ver ve çalıştır. Vulkan sürücüsü gerekir.
+- **Android:** `PDDL-<sürüm>-android-arm64.apk`. Android 12+, arm64, Vulkan.
+
+Paketler `v*` etiketiyle GitHub Actions'ta üretilir (`.github/workflows/release.yml`). Yerelde AppImage: `./packaging/appimage.sh`. APK: `android/README.md`.
 
 ## Çalıştırma
 
@@ -66,7 +79,7 @@ Geliştirme derlemesi `cargo run -p pddl`. Kurallar, pencere açmadan `cargo tes
 
 ## Tuşlar
 
-Space veya Enter asıl eylemdir: menüde iniş, eğitimde sonraki sayfa, atış, oturmuş sonucu kabul, aşama sonu, ölümden sonra menü. Zar dönerken Space dönüşü keser ve sonucu hemen yazar. M tüccar. Esc tüccarı kapatır veya eğitimi atlar. Tüccarda 1, 2, 3 satın alır. Q yalnız menüden çıkar.
+Dokunmatikte ekrandaki düğmeler aynı işi görür. Klavyede Space veya Enter asıl eylemdir: menüde iniş, eğitimde sonraki sayfa, atış, oturmuş sonucu kabul, aşama sonu, ölümden sonra menü. Zar dönerken Space dönüşü keser ve sonucu hemen yazar. M tüccar. Esc tüccarı kapatır veya eğitimi atlar. Tüccarda 1, 2, 3 satın alır. Menüde H eğitimi, R sakin modu açar, Q çıkar.
 
 ## Lisans
 

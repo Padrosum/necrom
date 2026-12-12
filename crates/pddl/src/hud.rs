@@ -1,42 +1,78 @@
-//! Kemik ve kurumuş kan. Yazı Noto Sans; Türkçe harfler eksilmez.
+//! Arayüz: kemik, kurumuş kan, mum ışığı. Hallmark ret kapılarına göre kuruldu:
+//! renk ve boşluk yalnız aşağıdaki token bloğunda; başlık yüzü Noto Serif
+//! Display, gövde Noto Sans; orta noktalı meta dizileri ve uzun tire yok; her
+//! bilgi ekranda bir kez; tuş ipuçları aynı zamanda dokunulabilir düğmedir
+//! (Android'de klavye yok).
+//!
+//! Adrian Padros, Ablası için canını bile verir.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::{observe, Activate, Button};
-use pddl_rules::{Phase, TUTORIAL_STEPS, ITEMS};
+use pddl_rules::{Phase, ITEMS, ROUNDS_TO_WIN, TUTORIAL_STEPS};
 
+use crate::horror::Comfort;
 use crate::RunState;
 
-const BONE: Color = Color::srgb(0.86, 0.78, 0.64);
-const BLOOD: Color = Color::srgb(0.55, 0.10, 0.08);
-const GOLD: Color = Color::srgb(0.86, 0.68, 0.32);
-const ASH: Color = Color::srgb(0.62, 0.56, 0.52);
-const BUTTON: Color = Color::srgb(0.14, 0.07, 0.06);
-const BUTTON_HOT: Color = Color::srgb(0.28, 0.10, 0.08);
-const BUTTON_DOWN: Color = Color::srgb(0.42, 0.12, 0.09);
-const PANEL: Color = Color::srgba(0.05, 0.02, 0.025, 0.84);
+// ---------------------------------------------------------------- tokenlar
+
+/// Kemik: gövde metni. Arka plana karşı ~12:1.
+const BONE: Color = Color::srgb(0.87, 0.80, 0.67);
+/// Kül: ikincil metin. ~6:1.
+const ASH: Color = Color::srgb(0.64, 0.58, 0.54);
+/// Mum altını: sayılar ve ödüller.
+const GOLD: Color = Color::srgb(0.90, 0.72, 0.36);
+/// Kan: yalnız büyük başlık ve dolu can. Büyük yazıda 3:1 üstü.
+const BLOOD: Color = Color::srgb(0.86, 0.20, 0.14);
+/// Kurumuş kan: kenar.
+const SCAB: Color = Color::srgb(0.42, 0.09, 0.07);
+/// Yüzeyler: saf siyah değil, kana çalan koyu.
+const NIGHT: Color = Color::srgba(0.045, 0.018, 0.022, 0.88);
+const NIGHT_SOFT: Color = Color::srgba(0.045, 0.018, 0.022, 0.62);
+const FILL: Color = Color::srgb(0.13, 0.055, 0.05);
+const FILL_HOT: Color = Color::srgb(0.24, 0.08, 0.065);
+const FILL_DOWN: Color = Color::srgb(0.36, 0.10, 0.08);
+/// Altını yetmeyen tüccar satırı: dolgu ve kenar birlikte söner.
+const FILL_OFF: Color = Color::srgb(0.08, 0.05, 0.05);
+const CLEAR: Color = Color::srgba(0.0, 0.0, 0.0, 0.0);
+
+const S1: f32 = 4.0;
+const S2: f32 = 8.0;
+const S3: f32 = 12.0;
+const S4: f32 = 16.0;
+const S6: f32 = 24.0;
+const S8: f32 = 32.0;
+const RADIUS: f32 = 4.0;
+/// Düzyazı satırı ~60 karakter.
+const MEASURE: f32 = 560.0;
+
+const T_SMALL: f32 = 15.0;
+const T_BODY: f32 = 18.0;
+const T_HEAD: f32 = 30.0;
+const T_NUM: f32 = 34.0;
+const T_TITLE: f32 = 96.0;
 
 const PAGES: [(&str, &str); 5] = [
     (
         "Harabe",
-        "Karşına çıkan iblisle zar düellosu. İki raunt alan düelloyu kazanır. Beraberlik raunt saymaz, zar yeniden atılır.",
+        "Karşına çıkan iblisle zar düellosu. İki raunt alan kazanır. Beraberlik sayılmaz, zar yeniden atılır.",
     ),
     (
         "Zar",
-        "Senin zarın her zaman d6. Rakibin zarı büyür. Bonus, yüz oturduktan sonra eklenir. Zarın üstündeki rakam doğal yüzdür; toplam bilgi şeridindedir.",
+        "Senin zarın hep d6. İblisin zarı büyür. Bonus, yüz oturduktan sonra eklenir: zarın üstü doğal yüz, alttaki sayı toplam.",
     ),
     (
         "Can ve altın",
-        "Üç canla başlarsın. Düelloyu kaybedince bir can gider ve o karşılaşma tükenir: aynı iblise kilitlenmezsin, sonraki gelir. İki raunt alırsan ödül altını senindir. Doğal 6 ile ezici olmayan galibiyet 1,5×, rakibin iki katı ve üstü 2× altın verir.",
+        "Üç canla başlarsın. Düello kaybı bir can götürür ve sıradaki iblis gelir. Kazanırsan ödül senin. Doğal 6 ile kazanmak 1,5×, iblisin iki katını atmak 2× altın.",
     ),
     (
         "Tüccar",
-        "Atış beklerken ya da sonuç ekranında M ile tüccar açılır. 1 kan iksiri, 2 kara iksir, 3 yürek taşı. Fiyatlar aşamayla artar. Esc kapatır.",
+        "Atış beklerken ya da sonuçta tüccarı aç. Kan iksiri bir can, kara iksir tam can, yürek taşı azami canı artırır. Fiyatlar aşamayla artar.",
     ),
     (
         "İniş",
-        "Her aşamada üç iblis vardır. Aşamayı bitirince ek altın gelir, sonraki aşama daha ağır zarlar getirir. Canın sıfırsa iniş biter.",
+        "Her aşamada üç iblis. Aşama bitince ek altın gelir, sonraki aşama daha ağır zarlar getirir. Canın biterse iniş biter.",
     ),
 ];
 
@@ -51,6 +87,7 @@ pub enum UiIntent {
     Close,
     Quit,
     Market,
+    Calm,
 }
 
 #[derive(Component, Clone, Copy)]
@@ -60,6 +97,7 @@ struct Click(UiIntent);
 pub struct Fonts {
     regular: Handle<Font>,
     bold: Handle<Font>,
+    display: Handle<Font>,
 }
 
 #[derive(Resource)]
@@ -74,6 +112,7 @@ pub fn load_fonts(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(Fonts {
         regular: assets.load("fonts/NotoSans-Regular.ttf"),
         bold: assets.load("fonts/NotoSans-Bold.ttf"),
+        display: assets.load("fonts/NotoSerifDisplay-Black.ttf"),
     });
     commands.insert_resource(HudGen { revision: 0 });
 }
@@ -82,6 +121,7 @@ pub fn rebuild(
     mut commands: Commands,
     fonts: Option<Res<Fonts>>,
     run: Res<RunState>,
+    comfort: Res<Comfort>,
     mut drawn: ResMut<HudGen>,
     roots: Query<Entity, With<HudRoot>>,
 ) {
@@ -112,7 +152,7 @@ pub fn rebuild(
         .id();
 
     match run.phase {
-        Phase::Menu => menu(&mut commands, root, &fonts, &run.line),
+        Phase::Menu => menu(&mut commands, root, &fonts, &run.line, comfort.calm),
         Phase::Tutorial => tutorial(&mut commands, root, &fonts, &run),
         Phase::Market => market(&mut commands, root, &fonts, &run),
         Phase::Dead => dead(&mut commands, root, &fonts, &run.line),
@@ -120,33 +160,49 @@ pub fn rebuild(
     }
 }
 
-fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, line: &str) {
+// ---------------------------------------------------------------- ekranlar
+
+/// Menü: ad sahnenin üstünde çerçevesiz durur, düğmeler altta tek sütun.
+fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, line: &str, calm: bool) {
     commands.entity(root).with_children(|parent| {
         parent
+            .spawn(Node {
+                position_type: PositionType::Absolute,
+                top: percent(8),
+                left: px(0.0),
+                right: px(0.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|lockup| {
+                lockup.spawn(display(fonts, "PDDL", T_TITLE, BLOOD));
+                lockup.spawn(text(fonts, "Padros' Demonic Dice Land", T_BODY + 4.0, BONE, true));
+            });
+        parent
             .spawn((
-                panel(),
+                BackgroundColor(NIGHT_SOFT),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: percent(18),
-                    left: percent(22),
-                    right: percent(22),
+                    bottom: percent(6),
+                    left: percent(50),
+                    margin: UiRect::left(px(-180.0)),
+                    width: px(360.0),
                     flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(14),
-                    padding: UiRect::all(px(28)),
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(8)),
+                    align_items: AlignItems::Stretch,
+                    row_gap: px(S2),
+                    padding: UiRect::all(px(S4)),
+                    border_radius: BorderRadius::all(px(RADIUS)),
                     ..default()
                 },
             ))
-            .with_children(|panel| {
-                panel.spawn(text(fonts, "Padros' Demonic Dice Land", 36.0, BONE, true));
-                panel.spawn(text(fonts, "PDDL", 16.0, GOLD, true));
-                panel.spawn(text(fonts, line, 18.0, ASH, false));
-                panel.spawn(button(fonts, "İnişe başla", UiIntent::NewGame));
-                panel.spawn(button(fonts, "Nasıl oynanır", UiIntent::Help));
-                panel.spawn(button(fonts, "Çık", UiIntent::Quit));
-                panel.spawn(text(fonts, "Space iniş  ·  Q çık", 14.0, ASH, false));
+            .with_children(|col| {
+                col.spawn(prose(fonts, line, ASH, true));
+                col.spawn(button(fonts, Some("Space"), "İnişe başla", UiIntent::NewGame, true));
+                col.spawn(button(fonts, Some("H"), "Nasıl oynanır", UiIntent::Help, false));
+                let calm_label = if calm { "Sakin mod: açık" } else { "Sakin mod: kapalı" };
+                col.spawn(button(fonts, Some("R"), calm_label, UiIntent::Calm, false));
+                col.spawn(button(fonts, Some("Q"), "Çık", UiIntent::Quit, false));
             });
     });
 }
@@ -157,76 +213,87 @@ fn tutorial(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
     commands.entity(root).with_children(|parent| {
         parent
             .spawn((
-                panel(),
+                BackgroundColor(NIGHT),
+                BorderColor::all(SCAB),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: percent(16),
-                    left: percent(16),
-                    right: percent(16),
+                    top: percent(14),
+                    left: percent(50),
+                    margin: UiRect::left(px(-(MEASURE / 2.0 + S8))),
+                    width: px(MEASURE + 2.0 * S8),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(12),
-                    padding: UiRect::axes(px(28), px(24)),
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(8)),
+                    row_gap: px(S4),
+                    padding: UiRect::all(px(S8)),
+                    border: UiRect::left(px(2.0)),
                     ..default()
                 },
             ))
             .with_children(|panel| {
-                panel.spawn(text(
-                    fonts,
-                    format!("{}  ·  {}/{}", title, step + 1, PAGES.len()),
-                    26.0,
-                    GOLD,
-                    true,
-                ));
-                panel.spawn(text(fonts, body, 18.0, BONE, false));
-                panel.spawn(button(fonts, "İleri", UiIntent::Primary));
-                panel.spawn(button(fonts, "Atla", UiIntent::SkipTutorial));
-                panel.spawn(text(fonts, "Space ileri  ·  Esc atla", 14.0, ASH, false));
+                panel.spawn(display(fonts, title, T_HEAD, BONE));
+                panel.spawn(prose(fonts, body, BONE, false));
+                panel.spawn(text(fonts, format!("Sayfa {} / {}", step + 1, PAGES.len()), T_SMALL, ASH, false));
+                panel
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        column_gap: px(S3),
+                        margin: UiRect::top(px(S2)),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn(button(fonts, Some("Space"), "İleri", UiIntent::Primary, true));
+                        row.spawn(button(fonts, Some("Esc"), "Atla", UiIntent::SkipTutorial, false));
+                    });
             });
     });
 }
 
+/// Tüccar: altın bir kez (başlıkta), fiyat bir kez (satırda). Yetmeyen satır söner.
 fn market(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
     commands.entity(root).with_children(|parent| {
         parent
             .spawn((
-                panel(),
+                BackgroundColor(NIGHT),
+                BorderColor::all(SCAB),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: percent(12),
-                    left: percent(18),
-                    right: percent(18),
+                    top: percent(10),
+                    left: percent(50),
+                    margin: UiRect::left(px(-300.0)),
+                    width: px(600.0),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
-                    padding: UiRect::all(px(24)),
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(8)),
+                    row_gap: px(S2),
+                    padding: UiRect::all(px(S6)),
+                    border: UiRect::left(px(2.0)),
                     ..default()
                 },
             ))
             .with_children(|panel| {
-                panel.spawn(text(fonts, "Tüccar", 28.0, GOLD, true));
-                panel.spawn(text(
-                    fonts,
-                    format!("{} altın  ·  can {}/{}", run.gold, run.health, run.max_health),
-                    16.0,
-                    BONE,
-                    false,
-                ));
-                panel.spawn(text(fonts, &run.market_line, 16.0, ASH, false));
+                panel
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        margin: UiRect::bottom(px(S1)),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn(display(fonts, "Tüccar", T_HEAD, BONE));
+                        row.spawn(text(fonts, format!("{} altın", run.gold), T_BODY + 2.0, GOLD, true));
+                    });
+                panel.spawn(hearts(run.health, run.max_health));
+                if !run.market_line.is_empty() {
+                    panel.spawn(prose(fonts, &run.market_line, ASH, false));
+                }
                 for (index, item) in ITEMS.iter().enumerate() {
                     let price = pddl_rules::item_price(*item, run.stage);
-                    let key = index + 1;
-                    panel.spawn(button(
-                        fonts,
-                        format!("{key}  {} — {price} altın", item.name),
-                        UiIntent::Buy(index as u8),
-                    ));
-                    panel.spawn(text(fonts, item.blurb, 14.0, ASH, false));
+                    let ok = run.gold >= price;
+                    panel.spawn(item_row(fonts, index, item.name, item.blurb, price, ok));
                 }
-                panel.spawn(button(fonts, "Kapat", UiIntent::Close));
-                panel.spawn(text(fonts, "1 2 3 al  ·  Esc kapat", 14.0, ASH, false));
+                panel
+                    .spawn(Node { margin: UiRect::top(px(S2)), ..default() })
+                    .with_children(|row| {
+                        row.spawn(button(fonts, Some("Esc"), "Kapat", UiIntent::Close, false));
+                    });
             });
     });
 }
@@ -235,193 +302,316 @@ fn dead(commands: &mut Commands, root: Entity, fonts: &Fonts, line: &str) {
     commands.entity(root).with_children(|parent| {
         parent
             .spawn((
-                panel(),
+                BackgroundColor(NIGHT),
                 Node {
                     position_type: PositionType::Absolute,
-                    bottom: px(80),
-                    left: percent(18),
-                    right: percent(18),
+                    bottom: px(0.0),
+                    left: px(0.0),
+                    right: px(0.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: px(12),
-                    padding: UiRect::all(px(24)),
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(8)),
+                    row_gap: px(S3),
+                    padding: UiRect::axes(px(S6), px(S8)),
                     ..default()
                 },
             ))
-            .with_children(|panel| {
-                panel.spawn(text(fonts, "İniş bitti", 28.0, BLOOD, true));
-                panel.spawn(text(fonts, line, 18.0, BONE, false));
-                panel.spawn(button(fonts, "Menü", UiIntent::Primary));
-                panel.spawn(text(fonts, "Space menü", 14.0, ASH, false));
+            .with_children(|band| {
+                band.spawn(display(fonts, "İniş bitti", T_HEAD + 18.0, BLOOD));
+                band.spawn(prose(fonts, line, BONE, true));
+                band.spawn(button(fonts, Some("Space"), "Menüye dön", UiIntent::Primary, true));
             });
     });
 }
 
+/// Oyun: sol üstte iblis, sağ üstte sen (can, altın, aşama); altta sonuç ve eylemler.
 fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
     let foe = run.foe();
     let encounter = (run.encounter as u32 + 1).min(3);
-    let header = format!(
-        "Aşama {}  ·  {}/3    {}  {}",
-        run.stage,
-        encounter,
-        foe.name,
-        foe.label(run.stage)
-    );
-    let score = format!(
-        "Raunt {}–{}    {} altın",
-        run.combat.player_rounds, run.combat.enemy_rounds, run.gold
-    );
-    let faces = face_line(run, foe);
-    let hint = match run.phase {
-        Phase::Rolling => "Space atışı keser",
-        Phase::Landed => "Space devam  ·  M tüccar",
-        Phase::StageCleared => "Space sonraki aşama  ·  M tüccar",
-        _ => "Space zar at  ·  M tüccar",
+    let (primary, intent) = match run.phase {
+        Phase::Rolling => ("Atışı kes", UiIntent::CutRoll),
+        Phase::Landed => ("Devam", UiIntent::Primary),
+        Phase::StageCleared => ("Sonraki aşama", UiIntent::Primary),
+        _ => ("Zar at", UiIntent::Primary),
     };
+    let rolling = run.phase == Phase::Rolling;
 
     commands.entity(root).with_children(|parent| {
+        // iblis: ad, kısa tanım, zar; kazandığı raunt işaretleri
         parent
             .spawn(Node {
                 position_type: PositionType::Absolute,
-                top: px(16),
-                left: px(22),
-                right: px(22),
+                top: px(S6),
+                left: px(S6),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(4),
+                row_gap: px(S1),
                 ..default()
             })
-            .with_children(|bar| {
-                bar.spawn(Node {
+            .with_children(|col| {
+                col.spawn(display(fonts, foe.name, T_HEAD, BONE));
+                col.spawn(text(fonts, foe.blurb, T_SMALL, ASH, false));
+                col.spawn(text(fonts, format!("Zarı {}", foe.label(run.stage)), T_BODY, GOLD, true));
+                col.spawn(rounds(run.combat.enemy_rounds));
+            });
+        // oyuncu
+        parent
+            .spawn(Node {
+                position_type: PositionType::Absolute,
+                top: px(S6),
+                right: px(S6),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                row_gap: px(S1),
+                ..default()
+            })
+            .with_children(|col| {
+                col.spawn(hearts(run.health, run.max_health));
+                col.spawn(text(fonts, format!("{} altın", run.gold), T_BODY, GOLD, true));
+                col.spawn(text(fonts, format!("Aşama {}, iblis {} / 3", run.stage, encounter), T_SMALL, ASH, false));
+                col.spawn(rounds(run.combat.player_rounds));
+            });
+        // sonuç ve eylemler: tek sıra, zarlar üstte açıkta kalsın
+        let scores = faces(run, foe);
+        parent
+            .spawn((
+                BackgroundColor(NIGHT_SOFT),
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(0.0),
+                    left: px(0.0),
+                    right: px(0.0),
                     flex_direction: FlexDirection::Row,
+                    justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
-                    column_gap: px(12),
+                    padding: UiRect::axes(px(S8), px(S4)),
+                    ..default()
+                },
+            ))
+            .with_children(|band| {
+                band.spawn(Node { width: px(160.0), ..default() }).with_children(|slot| {
+                    if let Some((player, _, _)) = &scores {
+                        score(slot, fonts, "Sen", *player, None);
+                    }
+                });
+                band.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: px(S2),
                     ..default()
                 })
-                .with_children(|row| {
-                    spawn_hearts(row, run.health, run.max_health);
-                    row.spawn(text(fonts, header, 20.0, BONE, true));
+                .with_children(|mid| {
+                    mid.spawn(prose(fonts, &run.line, BONE, true));
+                    mid.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        column_gap: px(S3),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn(button(fonts, Some("Space"), primary, intent, true));
+                        if !rolling {
+                            row.spawn(button(fonts, Some("M"), "Tüccar", UiIntent::Market, false));
+                        }
+                    });
                 });
-                bar.spawn(text(fonts, score, 16.0, GOLD, false));
-            });
-        parent
-            .spawn(Node {
-                position_type: PositionType::Absolute,
-                bottom: px(28),
-                left: percent(10),
-                right: percent(10),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(6),
-                ..default()
-            })
-            .with_children(|bar| {
-                if let Some(faces) = faces {
-                    bar.spawn(text(fonts, faces, 18.0, GOLD, true));
-                }
-                bar.spawn(text(fonts, &run.line, 18.0, BONE, false));
-                bar.spawn(text(fonts, hint, 14.0, ASH, false));
+                band.spawn(Node {
+                    width: px(160.0),
+                    justify_content: JustifyContent::FlexEnd,
+                    ..default()
+                })
+                .with_children(|slot| {
+                    if let Some((_, enemy, detail)) = scores.clone() {
+                        score(slot, fonts, foe.name, enemy, detail);
+                    }
+                });
             });
     });
 }
 
-fn face_line(run: &RunState, foe: pddl_rules::Enemy) -> Option<String> {
+/// (oyuncu, iblis toplamı, "doğal + bonus" açıklaması)
+fn faces(run: &RunState, foe: pddl_rules::Enemy) -> Option<(i32, i32, Option<String>)> {
     let player = run.combat.player_face?;
     let enemy = run.combat.enemy_face?;
     let bonus = foe.bonus_at(run.stage);
-    let enemy_text = if bonus > 0 {
-        format!("{enemy}+{bonus} = {}", run.combat.enemy_total)
-    } else {
-        format!("{enemy}")
-    };
-    Some(format!(
-        "Sen {player}    ·    {} {enemy_text}",
-        foe.name
-    ))
+    let detail = (bonus > 0).then(|| format!("{enemy} + {bonus}"));
+    Some((player as i32, run.combat.enemy_total, detail))
 }
 
-fn spawn_hearts(row: &mut bevy::ecs::hierarchy::ChildSpawnerCommands<'_>, health: u8, max: u8) {
+// ---------------------------------------------------------------- parçalar
+
+type Kids<'a> = bevy::ecs::hierarchy::ChildSpawnerCommands<'a>;
+
+fn score(row: &mut Kids<'_>, fonts: &Fonts, who: &str, value: i32, detail: Option<String>) {
     row.spawn(Node {
-        flex_direction: FlexDirection::Row,
+        flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
-        column_gap: px(5),
         ..default()
     })
-    .with_children(|hearts| {
-        for index in 0..max {
-            let filled = index < health;
-            hearts.spawn((
-                Node {
-                    width: px(12),
-                    height: px(12),
-                    border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::all(px(6)),
-                    ..default()
-                },
-                BackgroundColor(if filled {
-                    BLOOD
-                } else {
-                    Color::srgba(0.0, 0.0, 0.0, 0.0)
-                }),
-                BorderColor::all(if filled { BLOOD } else { ASH }),
-            ));
+    .with_children(|col| {
+        col.spawn(text(fonts, who, T_SMALL, ASH, false));
+        col.spawn((Text::new(value.to_string()), font(&fonts.display, T_NUM), TextColor(BONE)));
+        if let Some(d) = detail {
+            col.spawn(text(fonts, d, T_SMALL, ASH, false));
         }
     });
 }
 
-fn panel() -> (BackgroundColor, BorderColor) {
-    (BackgroundColor(PANEL), BorderColor::all(BLOOD))
+fn marks(count: u8, filled: u8, size: f32, round: bool, on: Color) -> impl Bundle {
+    let list: Vec<_> = (0..count)
+        .map(|i| {
+            let full = i < filled;
+            (
+                Node {
+                    width: px(size),
+                    height: px(size),
+                    border: UiRect::all(px(if round { 2.0 } else { 1.0 })),
+                    border_radius: BorderRadius::all(px(if round { size / 2.0 } else { 0.0 })),
+                    ..default()
+                },
+                BackgroundColor(if full { on } else { CLEAR }),
+                BorderColor::all(if full { on } else { ASH }),
+            )
+        })
+        .collect();
+    (
+        Node {
+            flex_direction: FlexDirection::Row,
+            column_gap: px(S1 + 2.0),
+            ..default()
+        },
+        Children::spawn(SpawnIter(list.into_iter())),
+    )
+}
+
+/// Düelloyu bitiren raunt sayısı kadar kare; kazanılanlar dolu.
+fn rounds(won: u8) -> impl Bundle {
+    marks(ROUNDS_TO_WIN, won, 10.0, false, GOLD)
+}
+
+fn hearts(health: u8, max: u8) -> impl Bundle {
+    marks(max, health, 14.0, true, BLOOD)
+}
+
+fn font(handle: &Handle<Font>, size: f32) -> TextFont {
+    TextFont {
+        font: handle.clone().into(),
+        font_size: FontSize::Px(size),
+        ..default()
+    }
+}
+
+fn display(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(value.into()),
+        font(&fonts.display, size),
+        TextColor(color),
+        TextLayout::no_wrap(),
+    )
 }
 
 fn text(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color, bold: bool) -> impl Bundle {
     (
         Text::new(value.into()),
-        TextFont {
-            font: if bold {
-                fonts.bold.clone().into()
-            } else {
-                fonts.regular.clone().into()
-            },
-            font_size: FontSize::Px(size),
-            ..default()
-        },
+        font(if bold { &fonts.bold } else { &fonts.regular }, size),
         TextColor(color),
+    )
+}
+
+/// Düzyazı: satır ~60 karakterde kırılır.
+fn prose(fonts: &Fonts, value: impl Into<String>, color: Color, centered: bool) -> impl Bundle {
+    (
+        Text::new(value.into()),
+        font(&fonts.regular, T_BODY),
+        TextColor(color),
+        TextLayout::justify(if centered { Justify::Center } else { Justify::Left }),
         Node {
-            max_width: px(720),
+            max_width: px(MEASURE),
             ..default()
         },
     )
 }
 
-fn button(fonts: &Fonts, label: impl Into<String>, intent: UiIntent) -> impl Bundle {
+fn keycap(regular: Handle<Font>, key: String) -> impl Bundle {
+    (
+        Node {
+            padding: UiRect::axes(px(S2 - 2.0), px(1.0)),
+            border: UiRect::all(px(1.0)),
+            border_radius: BorderRadius::all(px(3.0)),
+            ..default()
+        },
+        BorderColor::all(ASH),
+        children![(Text::new(key), font(&regular, T_SMALL - 2.0), TextColor(ASH))],
+    )
+}
+
+/// Tuş rozeti + etiket. Tuş klavyede, düğme dokunmatikte aynı işi yapar.
+fn button(fonts: &Fonts, key: Option<&str>, label: impl Into<String>, intent: UiIntent, main: bool) -> impl Bundle {
     let label = label.into();
-    let bold = fonts.bold.clone();
+    let caps: Vec<_> = key.map(|k| keycap(fonts.regular.clone(), k.to_string())).into_iter().collect();
     (
         Button,
         Click(intent),
         Hovered::default(),
         Node {
-            min_width: px(280),
-            height: px(48),
-            padding: UiRect::horizontal(px(18)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(6)),
+            min_width: px(if main { 200.0 } else { 150.0 }),
+            min_height: px(48.0),
+            padding: UiRect::axes(px(S4), px(S2)),
+            column_gap: px(S3),
+            border: UiRect::all(px(1.0)),
+            border_radius: BorderRadius::all(px(RADIUS)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(BUTTON),
-        BorderColor::all(BLOOD),
-        children![(
-            Text::new(label),
-            TextFont {
-                font: bold.into(),
-                font_size: FontSize::Px(18.0),
-                ..default()
-            },
-            TextColor(BONE),
-        )],
+        BackgroundColor(FILL),
+        BorderColor::all(if main { BLOOD } else { SCAB }),
+        Children::spawn((
+            SpawnIter(caps.into_iter()),
+            Spawn((
+                Text::new(label),
+                font(&fonts.bold, T_BODY),
+                TextColor(BONE),
+                TextLayout::no_wrap(),
+            )),
+        )),
+        observe(on_click),
+    )
+}
+
+/// Tüccar satırı: tuş, ad ve tanım, sağda fiyat. Altın yetmezse söner;
+/// basılırsa tüccar neden alınamadığını yazar.
+fn item_row(fonts: &Fonts, index: usize, name: &str, blurb: &str, price: i32, ok: bool) -> impl Bundle {
+    let (name_c, price_c, fill, edge) = if ok { (BONE, GOLD, FILL, SCAB) } else { (ASH, ASH, FILL_OFF, FILL_OFF) };
+    let price_text = if ok { format!("{price} altın") } else { format!("{price} altın, yetmiyor") };
+    (
+        Button,
+        Click(UiIntent::Buy(index as u8)),
+        Hovered::default(),
+        Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(S4),
+            padding: UiRect::axes(px(S4), px(S3)),
+            border: UiRect::all(px(1.0)),
+            border_radius: BorderRadius::all(px(RADIUS)),
+            ..default()
+        },
+        BackgroundColor(fill),
+        BorderColor::all(edge),
+        Children::spawn((
+            Spawn(keycap(fonts.regular.clone(), (index + 1).to_string())),
+            Spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    row_gap: px(2.0),
+                    ..default()
+                },
+                children![
+                    (Text::new(name.to_string()), font(&fonts.bold, T_BODY), TextColor(name_c)),
+                    (Text::new(blurb.to_string()), font(&fonts.regular, T_SMALL), TextColor(ASH)),
+                ],
+            )),
+            Spawn((Text::new(price_text), font(&fonts.bold, T_BODY), TextColor(price_c))),
+        )),
         observe(on_click),
     )
 }
@@ -433,16 +623,20 @@ fn on_click(activate: On<Activate>, clicks: Query<&Click>, mut commands: Command
     commands.write_message(click.0);
 }
 
+/// Tek imleç sinyali: dolgu rengi. Sönük satırlar tepki vermez.
 pub fn paint_buttons(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &mut BackgroundColor), With<Button>>,
+    mut buttons: Query<(&Hovered, Has<Pressed>, &BorderColor, &mut BackgroundColor), With<Button>>,
 ) {
-    for (hovered, pressed, mut color) in &mut buttons {
+    for (hovered, pressed, border, mut color) in &mut buttons {
+        if border.top == FILL_OFF {
+            continue;
+        }
         *color = if pressed {
-            BUTTON_DOWN.into()
+            FILL_DOWN.into()
         } else if hovered.get() {
-            BUTTON_HOT.into()
+            FILL_HOT.into()
         } else {
-            BUTTON.into()
+            FILL.into()
         };
     }
 }

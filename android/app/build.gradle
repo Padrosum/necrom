@@ -1,0 +1,85 @@
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+// Oyunun sürümü çalışma alanı Cargo.toml'unda; APK onu izler.
+// versionCode: 0.2.0 -> 200, 1.2.3 -> 10203.
+def cargoVersion = (rootProject.file('../Cargo.toml').text =~ /(?m)^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"/)
+if (!cargoVersion.find()) {
+    throw new GradleException('Cargo.toml içinde version = "x.y.z" yok')
+}
+def (major, minor, patch) = [1, 2, 3].collect { cargoVersion.group(it) as int }
+
+// Sürüm imzası ortamdan gelir (CI sırları ya da yerel kabuk):
+// PDDL_KEYSTORE (yol), PDDL_KEYSTORE_PASSWORD, PDDL_KEY_ALIAS, PDDL_KEY_PASSWORD.
+// Yoksa APK Gradle'ın hata ayıklama anahtarıyla imzalanır: yüklenebilir,
+// ama sonraki sürüm ancak aynı anahtarla gelirse üstüne kurulur.
+def keystorePath = System.getenv('PDDL_KEYSTORE')
+
+android {
+    namespace 'io.github.padrosum.pddl'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "io.github.padrosum.pddl"
+        minSdk 31
+        targetSdk 34
+        versionCode major * 10000 + minor * 100 + patch
+        versionName "${major}.${minor}.${patch}"
+        ndk {
+            // Telefon ve tabletler arm64. Emülatör için: ./gradlew -Pabis=arm64-v8a,x86_64 ...
+            abiFilters(*(project.findProperty('abis') ?: 'arm64-v8a').split(','))
+        }
+    }
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('PDDL_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PDDL_KEY_ALIAS')
+                keyPassword System.getenv('PDDL_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    buildFeatures {
+        prefab true
+    }
+    // libpddl_android.so APK içinde sıkıştırılır: indirme küçülür, kurulumda açılır.
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+    sourceSets {
+        main {
+            // cargo-ndk kütüphaneyi buraya yazar (android/README.md).
+            jniLibs.srcDirs = ['src/main/jniLibs']
+            // Oyunun glb, wav, shader ve fontları APK'nın assets/ klasörüne girer;
+            // Bevy Android'de onları oradan okur. GPL-3.0 metni de birlikte gider.
+            assets.srcDirs = ['../../assets', "$buildDir/generated/licenses"]
+        }
+    }
+}
+
+dependencies {
+    implementation libs.appcompat
+    implementation libs.games.activity
+}
+
+// LICENSE ve font lisansı APK'nın assets/licenses/ klasörüne.
+tasks.register('copyLicenses', Copy) {
+    from(rootProject.file('../LICENSE'))
+    from(rootProject.file('../assets/fonts/OFL.txt'))
+    into("$buildDir/generated/licenses/licenses")
+}
+preBuild.dependsOn copyLicenses

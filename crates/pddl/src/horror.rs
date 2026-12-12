@@ -20,6 +20,9 @@ pub struct Dread {
     /// yenilgi korkusu: 0 → 1 → söner
     pub scare: f32,
     scare_rev: u64,
+    /// iblis düelloyu kaybetti: geri sıçrar, kolları savrulur
+    recoil: f32,
+    recoil_rev: u64,
     next_twitch: f32,
     twitch: f32,
     twitch_rot: Quat,
@@ -33,6 +36,8 @@ impl Default for Dread {
             rng: 0x9E37_79B9_7F4A_7C15,
             scare: 0.0,
             scare_rev: 0,
+            recoil: 0.0,
+            recoil_rev: 0,
             next_twitch: 2.0,
             twitch: 0.0,
             twitch_rot: Quat::IDENTITY,
@@ -54,11 +59,34 @@ impl Dread {
     }
 }
 
-/// glTF'teki "Head" ve "Jaw" düğümleri; dinlenme dönmesi saklanır.
+/// glTF'teki iblis düğümleri; dinlenme dönüşü ve ölçeği saklanır.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Head,
+    Jaw,
+    /// kol, işaret: -1 sol, +1 sağ
+    Arm(f32),
+    Body,
+}
+
 #[derive(Component)]
 pub struct Joint {
-    jaw: bool,
+    part: Part,
     rest: Quat,
+    scale: Vec3,
+}
+
+/// Sakin mod: kamera sarsıntısı, nefes salınımı, ani baş seğirmesi ve mum
+/// sönmeleri kapanır. Menüden R ile ya da `PDDL_CALM=1` ile açılır.
+#[derive(Resource)]
+pub struct Comfort {
+    pub calm: bool,
+}
+
+impl Default for Comfort {
+    fn default() -> Self {
+        Self { calm: std::env::var("PDDL_CALM").is_ok_and(|v| v == "1") }
+    }
 }
 
 /// Kameranın kıpırtısız konumu.
@@ -69,7 +97,7 @@ pub struct HorrorPlugin;
 
 impl Plugin for HorrorPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Dread>().add_systems(
+        app.init_resource::<Dread>().init_resource::<Comfort>().add_systems(
             Update,
             (find_joints, trigger_scare, animate_joints, candles, breathe, ambience).chain(),
         );
@@ -78,12 +106,15 @@ impl Plugin for HorrorPlugin {
 
 fn find_joints(mut commands: Commands, named: Query<(Entity, &Name, &Transform), Without<Joint>>) {
     for (entity, name, t) in &named {
-        let jaw = match name.as_str() {
-            "Head" => false,
-            "Jaw" => true,
+        let part = match name.as_str() {
+            "Head" => Part::Head,
+            "Jaw" => Part::Jaw,
+            "ArmL" => Part::Arm(-1.0),
+            "ArmR" => Part::Arm(1.0),
+            "Body" => Part::Body,
             _ => continue,
         };
-        commands.entity(entity).insert(Joint { jaw, rest: t.rotation });
+        commands.entity(entity).insert(Joint { part, rest: t.rotation, scale: t.scale });
     }
 }
 
@@ -104,11 +135,18 @@ fn trigger_scare(
     }
     let fade = if run.phase == Phase::Dead { 0.12 } else { 0.55 };
     dread.scare = (dread.scare - time.delta_secs() * fade).max(0.0);
+    let beaten = run.phase == Phase::Landed && run.after_roll == AfterRoll::Victory;
+    if beaten && dread.recoil_rev != run.revision {
+        dread.recoil_rev = run.revision;
+        dread.recoil = 1.0;
+    }
+    dread.recoil = (dread.recoil - time.delta_secs() * 0.7).max(0.0);
 }
 
 fn animate_joints(
     time: Res<Time>,
     run: Res<RunState>,
+    comfort: Res<Comfort>,
     mut dread: ResMut<Dread>,
     mut joints: Query<(&Joint, &mut Transform)>,
 ) {
@@ -125,24 +163,63 @@ fn animate_joints(
         dread.next_twitch = dread.range(1.5, 5.0);
     }
     dread.twitch = (dread.twitch - dt).max(0.0);
-    let snap = if dread.twitch > 0.0 { 1.0 } else { 0.0 };
+    let snap = if dread.twitch > 0.0 && !comfort.calm { 1.0 } else { 0.0 };
     let scare = dread.scare;
+    let recoil = dread.recoil;
     let waiting = run.phase == Phase::AwaitRoll;
+    let rolling = run.phase == Phase::Rolling;
+    // glTF'te +Z kameraya bakar: X çevresinde eksi dönüş kolu öne, oyuncuya kaldırır
     for (joint, mut tr) in &mut joints {
-        if joint.jaw {
-            // çene: hafif takırtı, korkuda sonuna kadar açık (çığlık)
-            let chatter = if waiting { ((t * 23.0).sin() * 0.5 + 0.5) * 0.06 } else { 0.02 };
-            let open = chatter + scare * 0.6;
-            tr.rotation = joint.rest * Quat::from_rotation_x(open);
-        } else {
-            // baş: yavaş yan yatış + seğirme; korkuda kameraya eğilip yana kırılır
-            let sway = Quat::from_euler(EulerRot::YXZ, (t * 0.4).sin() * 0.12, (t * 0.31).sin() * 0.05, (t * 0.23).sin() * 0.08);
-            let twitch = Quat::IDENTITY.slerp(dread.twitch_rot, snap);
-            let lunge = Quat::from_euler(EulerRot::YXZ, 0.0, scare * 0.35, scare * 0.5);
-            let target = joint.rest * sway * twitch * lunge;
-            // seğirme anında sert geçiş, sonra yumuşak dönüş
-            let k = if snap > 0.0 || scare > 0.5 { 1.0 } else { 1.0 - (-dt * 6.0).exp() };
-            tr.rotation = tr.rotation.slerp(target, k);
+        match joint.part {
+            Part::Jaw => {
+                // hafif takırtı, atışta sabırsız açılıp kapanma, korkuda çığlık
+                let chatter = if waiting {
+                    ((t * 23.0).sin() * 0.5 + 0.5) * 0.06
+                } else if rolling {
+                    ((t * 9.0).sin() * 0.5 + 0.5) * 0.22
+                } else {
+                    0.02
+                };
+                let open = chatter + scare * 0.6 + recoil * 0.35;
+                tr.rotation = joint.rest * Quat::from_rotation_x(open);
+            }
+            Part::Head => {
+                // yavaş yan yatış + seğirme; atışta zara eğilir; korkuda kameraya kırılır
+                let sway = Quat::from_euler(
+                    EulerRot::YXZ,
+                    (t * 0.4).sin() * 0.12,
+                    (t * 0.31).sin() * 0.05,
+                    (t * 0.23).sin() * 0.08,
+                );
+                let twitch = Quat::IDENTITY.slerp(dread.twitch_rot, snap);
+                let watch = Quat::from_rotation_x(if rolling { 0.22 } else { 0.0 });
+                let lunge = Quat::from_euler(EulerRot::YXZ, 0.0, scare * 0.35, scare * 0.5);
+                let reel = Quat::from_euler(EulerRot::YXZ, (t * 17.0).sin() * recoil * 0.3, -recoil * 0.5, 0.0);
+                let target = joint.rest * sway * twitch * watch * lunge * reel;
+                let k = if snap > 0.0 || scare > 0.5 { 1.0 } else { 1.0 - (-dt * 6.0).exp() };
+                tr.rotation = tr.rotation.slerp(target, k);
+            }
+            Part::Arm(side) => {
+                // boşta ağır sallanma; atışta parmaklar sabırsızca seğirir ve kollar
+                // öne gelir; korkuda oyuncuya uzanır; yenilince havaya savrulur
+                let phase = side * 1.3;
+                let idle = (t * 1.1 + phase).sin() * 0.07;
+                let fidget = if rolling { (t * 14.0 + phase).sin() * 0.05 - 0.25 } else { 0.0 };
+                let grab = -scare * 0.9;
+                let flail = -recoil * (1.1 + (t * 11.0 + phase).sin() * 0.35);
+                let pitch = idle + fidget + grab + flail;
+                let spread = side * ((t * 0.7 + phase).sin() * 0.04 + recoil * 0.4);
+                let target = joint.rest * Quat::from_euler(EulerRot::XYZ, pitch, 0.0, spread);
+                let k = if scare > 0.5 { 1.0 } else { 1.0 - (-dt * 8.0).exp() };
+                tr.rotation = tr.rotation.slerp(target, k);
+            }
+            Part::Body => {
+                // soluk alıp verme: göğüs kalkar; korkuda irileşir, yenilince büzülür
+                let breath = (t * 1.6).sin() * 0.012 + if waiting { 0.0 } else { (t * 3.2).sin() * 0.006 };
+                let y = 1.0 + breath + scare * 0.06 - recoil * 0.05;
+                let xz = 1.0 - breath * 0.4 + scare * 0.03;
+                tr.scale = joint.scale * Vec3::new(xz, y, xz);
+            }
         }
     }
 }
@@ -150,6 +227,7 @@ fn animate_joints(
 /// Mum titremesi; yenilgide ışık çöker, sonra tek tek geri gelir.
 fn candles(
     time: Res<Time>,
+    comfort: Res<Comfort>,
     mut dread: ResMut<Dread>,
     mut lights: Query<(&Brazier, &mut PointLight)>,
     mut fx: Query<&mut Ps2Fx>,
@@ -157,7 +235,7 @@ fn candles(
     let t = time.elapsed_secs();
     let scare = dread.scare;
     // ara sıra bütün alevler aynı anda bir an söner
-    let gutter = if dread.range(0.0, 1.0) < 0.004 { 0.35 } else { 1.0 };
+    let gutter = if !comfort.calm && dread.range(0.0, 1.0) < 0.004 { 0.35 } else { 1.0 };
     for (index, (brazier, mut light)) in lights.iter_mut().enumerate() {
         let i = index as f32;
         let wobble = (t * (7.1 + i * 1.3)).sin() * 0.09 + (t * (13.7 + i * 2.1)).sin() * 0.06
@@ -173,10 +251,15 @@ fn candles(
 }
 
 /// Kamera nefes alır; korkuda sarsılır ve iblise doğru kayar.
-fn breathe(time: Res<Time>, dread: Res<Dread>, mut cams: Query<(&CamRest, &mut Transform), With<MainCamera>>) {
+fn breathe(time: Res<Time>, dread: Res<Dread>, comfort: Res<Comfort>, mut cams: Query<(&CamRest, &mut Transform), With<MainCamera>>) {
     let t = time.elapsed_secs();
     for (rest, mut tr) in &mut cams {
         let s = dread.scare;
+        if comfort.calm {
+            tr.translation = rest.0.translation + rest.0.forward().as_vec3() * s * 0.08;
+            tr.rotation = rest.0.rotation;
+            continue;
+        }
         let shake = Vec3::new((t * 61.0).sin(), (t * 47.0).cos(), 0.0) * s * s * 0.03;
         let drift = Vec3::new((t * 0.21).sin() * 0.012, (t * 0.33).sin() * 0.01, 0.0);
         let push = rest.0.forward().as_vec3() * s * 0.18;

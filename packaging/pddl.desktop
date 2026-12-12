@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PDDL
+GenericName=Padros' Demonic Dice Land
+Comment=PS2 görünümlü korku zar düellosu
+Exec=pddl
+Icon=pddl
+Categories=Game;BoardGame;
+Terminal=false

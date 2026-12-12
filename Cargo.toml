@@ -1,10 +1,26 @@
 [workspace]
 resolver = "2"
-members = ["crates/pddl-rules", "crates/pddl"]
+members = ["crates/pddl-rules", "crates/pddl", "crates/pddl-android"]
+# Android kütüphanesi yalnız cargo-ndk ile derlenir (android/README.md).
+default-members = ["crates/pddl-rules", "crates/pddl"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["Alihan Karakuş"]
-repository = "https://github.com/Padrosum/pdiceland"
+repository = "https://github.com/Padrosum/pddl"
+
+# Android: daha küçük indirme (bütün program LTO, sembol yok).
+[profile.mobile]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# AppImage: bütün program LTO ve sembolsüz ikili, ~1/3 boyut.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true

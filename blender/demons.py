@@ -10,6 +10,7 @@ Adrian Padros, Ablası için canını bile verir.
 import math
 import os
 import random
+import re
 import sys
 
 import bpy
@@ -20,6 +21,22 @@ import lib  # noqa: E402
 import ps2  # noqa: E402
 
 V = Vector
+
+# Kol eklemleri için omuz noktaları: limb() ile kurulan her "arm…" kolunun ilk noktası.
+SHOULDERS = {}
+_limb = ps2.limb
+
+
+def _limb_rec(name, pts, radii, material, parent=None, seg=6):
+    if name.startswith("arm"):
+        SHOULDERS[name] = V(pts[0])
+    return _limb(name, pts, radii, material, parent, seg)
+
+
+ps2.limb = _limb_rec
+
+# Kola bağlı sayılan parçalar: kol, parmak, pençe, yumruk ve elde tutulanlar.
+ARM_PART = re.compile(r"^(arm|fng|cl-?\d|fist|handle|cleaver|femur|staff)")
 
 
 # ---------------------------------------------------------------- yardımcılar
@@ -67,8 +84,36 @@ def finger_claws(name, wrist, forward, spread, length, n, skin, claw):
     return out
 
 
-def rig(root, body_parts, head_parts, neck, jaw_parts=None, jaw_at=None):
-    """Body örgüsü, Head eklemi ve isteğe bağlı Jaw eklemi."""
+def _centroid_x(ob):
+    me = ob.data
+    if not me.vertices:
+        return ob.location.x
+    return sum((ob.matrix_world @ v.co).x for v in me.vertices) / len(me.vertices)
+
+
+def rig(root, body_parts, head_parts, neck, jaw_parts=None, jaw_at=None, arms=True):
+    """Body örgüsü, Head eklemi, isteğe bağlı Jaw ve ArmL/ArmR eklemleri.
+    Kol parçaları adlarından tanınır (ARM_PART) ve ağırlık merkezinin
+    yanına göre sola/sağa ayrılır; eklem o yandaki en yüksek omuzdadır."""
+    if arms:
+        sides = {"L": [], "R": []}
+        rest = []
+        for ob in body_parts:
+            if ARM_PART.match(ob.name):
+                sides["L" if _centroid_x(ob) < 0 else "R"].append(ob)
+            else:
+                rest.append(ob)
+        for side, parts in sides.items():
+            shoulders = [p for n, p in SHOULDERS.items() if (p.x < 0) == (side == "L")]
+            if not parts or not shoulders:
+                rest += parts
+                continue
+            at = max(shoulders, key=lambda p: p.z)
+            pv = ps2.pivot(f"Arm{side}", at, root)
+            am = ps2.join(f"Arm{side}Mesh", parts)
+            ps2.parent_keep(am, pv)
+        body_parts = rest
+    SHOULDERS.clear()
     body = ps2.join("Body", body_parts, root)
     head = ps2.pivot("Head", neck, root)
     hm = ps2.join("HeadMesh", head_parts)
@@ -677,7 +722,7 @@ def build_nun(root):
     head.append(ps2.box("mouth", (0, -0.15, 1.63), (0.05, 0.01, 0.006), thread))
     for k in range(4):
         head.append(ps2.box(f"ms{k}", (-0.018 + k * 0.012, -0.152, 1.63), (0.003, 0.01, 0.02), thread))
-    rig(root, body, head, neck)
+    rig(root, body, head, neck, arms=False)
 
 
 # ---------------------------------------------------------------- 12. Örümcek Ana
