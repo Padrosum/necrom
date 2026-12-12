@@ -313,6 +313,12 @@ fn spawn_demon(commands: &mut Commands, assets: &AssetServer, table: &Table, id:
         EnemyId::Hellhound => "models/hound.glb",
         EnemyId::Demon => "models/brute.glb",
         EnemyId::Archdemon => "models/archdemon.glb",
+        EnemyId::Witch => "models/witch.glb",
+        EnemyId::Ghoul => "models/ghoul.glb",
+        EnemyId::Albasti => "models/albasti.glb",
+        EnemyId::Karakoncolos => "models/karakoncolos.glb",
+        EnemyId::BlindNun => "models/nun.glb",
+        EnemyId::SpiderMother => "models/spider.glb",
     };
     commands.spawn((
         WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(file))),

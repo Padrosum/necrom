@@ -305,8 +305,8 @@ def main():
         "demon": [DEMON[0], 0.0, -DEMON[1]],
         "player_die": [-0.18, 0.40],
         "enemy_die": [0.20, 0.06],
-        "camera": [0.22, 1.46, 2.28],
-        "target": [0.0, 0.98, -0.25],
+        "camera": [0.2, 1.8, 2.2],
+        "target": [0.0, 1.0, -0.45],
     }
     with open(os.path.join(lib.ASSETS, "scene.json"), "w", encoding="utf-8") as f:
         json.dump(scene, f, indent=2)
