@@ -619,7 +619,7 @@ impl Run {
         match self.after_roll {
             AfterRoll::Tie => {
                 self.combat.clear_faces();
-                self.line = "Berabere — yeniden at.".into();
+                self.line = "Berabere. Yeniden at.".into();
                 self.phase = Phase::AwaitRoll;
             }
             AfterRoll::NextRound => {
@@ -659,7 +659,7 @@ impl Run {
         self.encounter = 0;
         self.combat = Combat::fresh();
         let foe = self.foe();
-        self.line = format!("Aşama {} — {} bekliyor.", self.stage, foe.name);
+        self.line = format!("Aşama {}. {} bekliyor.", self.stage, foe.name);
         self.phase = Phase::AwaitRoll;
         self.touch();
     }

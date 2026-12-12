@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Padros' Demonic Dice Land — Linux native"
+description = "Padros' Demonic Dice Land: PS2 görünümlü korku zar düellosu"
 publish = false
 
 [dependencies]

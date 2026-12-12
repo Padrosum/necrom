@@ -159,13 +159,26 @@ pub fn load_table(assets: &Path) -> Table {
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(assets: &Path, name: &str) -> T {
-    let path = assets.join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-        panic!(
-            "{} yok. Proje kökünde ./build-assets.sh çalıştır.",
-            path.display()
-        )
-    });
+    // Android'de dosya yolu yok: iki küçük tablo ikilinin içine gömülür.
+    #[cfg(target_os = "android")]
+    let text = {
+        let _ = assets;
+        match name {
+            "dice.json" => include_str!("../../../assets/dice.json").to_string(),
+            "scene.json" => include_str!("../../../assets/scene.json").to_string(),
+            other => panic!("{other} gömülü değil"),
+        }
+    };
+    #[cfg(not(target_os = "android"))]
+    let text = {
+        let path = assets.join(name);
+        std::fs::read_to_string(&path).unwrap_or_else(|_| {
+            panic!(
+                "{} yok. Proje kökünde ./build-assets.sh çalıştır.",
+                path.display()
+            )
+        })
+    };
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("{name} okunamadı: {err}"))
 }
 
@@ -183,6 +196,11 @@ pub fn spawn_world(mut commands: Commands, assets: Res<AssetServer>, table: Res<
     commands.spawn((
         Camera3d::default(),
         camera_bundle(&canvas),
+        // 52°: uzun iblislerin boynuzu da masadaki zarlar da kadraja girer
+        Projection::Perspective(PerspectiveProjection {
+            fov: 52f32.to_radians(),
+            ..default()
+        }),
         Exposure::BLENDER,
         DistanceFog {
             color: Color::srgb(0.004, 0.002, 0.003),
@@ -454,10 +472,10 @@ pub fn rest_faces(
 }
 
 /// İblis hafifçe soluklanır; yenilgide masaya doğru atılır.
-pub fn bob(time: Res<Time>, dread: Res<Dread>, mut demons: Query<(&Bob, &mut Transform)>) {
+pub fn bob(time: Res<Time>, dread: Res<Dread>, comfort: Res<crate::horror::Comfort>, mut demons: Query<(&Bob, &mut Transform)>) {
     let offset = (time.elapsed_secs() * 1.4).sin() * 0.025;
     let s = dread.scare;
-    let lunge = Vec3::new(0.0, 0.0, 1.0) * (s * (2.0 - s)) * 0.75;
+    let lunge = Vec3::new(0.0, 0.0, 1.0) * (s * (2.0 - s)) * if comfort.calm { 0.25 } else { 0.75 };
     for (bob, mut transform) in &mut demons {
         transform.translation = bob.0 + Vec3::Y * offset + lunge;
     }
