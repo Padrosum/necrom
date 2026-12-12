@@ -1,0 +1,61 @@
+# PDDL — Padros' Demonic Dice Land
+
+Linux'ta çalışan, Rust ve Blender ile sıfırdan yazılmış karanlık fantezi zar düellosu. Tarayıcıdaki [pdiceland](https://github.com/Padrosum/pdiceland) kurallarının yerli yeniden yazımıdır. GPL-3.0-or-later.
+
+## Neden böyle
+
+Oyun bir web sayfası değil. Pencere, Vulkan, Bevy 0.20 ve Blender 5'in ürettiği glTF sahnedir. Zarlar kodla kurulur; elle saklanan `.blend` yoktur. `./build-assets.sh` sunağı, zarları, iblisleri ve sesleri baştan üretir.
+
+Atış önceden belirlenir. Zar o yüze oturacak biçimde döner. Fizik motoruna bırakılan bir zar yüz seçiminde adil değildir; sonuç kuralların çektiği yüzdür, görüntü onu izler. Rakibin bonusu yüz oturduktan sonra eklenir: zarın üstündeki rakam doğal yüz, bilgi şeridindeki sayı toplamdı.
+
+## Kurallar
+
+İki raunt alan düelloyu kazanır. Beraberlik raunt saymaz. Üç canla başlanır, tavan altıdır. Düello kaybı bir can yer ve karşılaşmayı tüketir: aynı iblise yeniden kilitlenilmez, sıradaki gelir. Üç karşılaşma bir aşamadır. Aşama sonu `50 × aşama` altın verir.
+
+| İblis | Zar | Ödül |
+| --- | --- | --- |
+| Küçük İmp | d6 | 100 |
+| Gölge İblis | d6+1 | 150 |
+| Hortlak | d8 | 200 |
+| Cehennem Tazısı | d8+1 | 250 |
+| İblis | d10+1 | 350 |
+| Başiblis | d12+2 | 500 |
+
+Aşama bonusu `floor((aşama − 1) / 2)` her rakip zarına eklenir. Altın, zar oturunca yazılır.
+
+Galibiyet çarpanı, ölü dalı bırakır. Özgün kodda `1,5×` koşulu her zaman `2×` koluna düşüyordu ve hiç çalışmıyordu. Burada:
+
+- **2×** rakibin toplamı senin toplamının en fazla yarısıysa.
+- **1,5×** doğal 6 ile kazandıysan ve bu ezici değilse (pratikte 6'ya karşı 4 veya 5).
+- **1×** diğer galibiyetler.
+
+Tüccar karşılaşmalar arasında açılır. Fiyat `round(taban × (1 + (aşama − 1) × 0,15))`. Kan iksiri 1 can, kara iksir canı doldurur, yürek taşı azami canı 1 artırır ve 1 can verir. Azami can 6'da durur.
+
+## Görüntü ve korku
+
+Sahne PS2 dönemi gibi çizilir. 3B kamera pencereden küçük bir tuvale (yaklaşık 300 satır, ör. 1600×900 pencerede 533×300) çizer. Tuval `assets/shaders/ps2.wesl` son işleminden geçer: kanal başına 5 bit renk, 4×4 Bayer dither, film tanesi, vinyet. Sonra keskin piksellerle pencereye büyütülür. Arayüz tam çözünürlükte kalır. Dokular 32–128 piksel ve en yakın komşu süzgeçli, modeller az çokgenli (sunak ~23 bin üçgen, iblisler 700–2900).
+
+Korku sistemleri `crates/pddl/src/horror.rs` içindedir. İblisin başı rastgele seğirir, çenesi takırdar. Yenilgide mumlar söner, ekran kana çeker, iblis masaya atılıp çığlık atar, kamera sarsılır. Son canda kalp atışı başlar, karanlıktan ara sıra fısıltı gelir.
+
+Hedef zayıf donanımda 60 kare/sn. Gölge haritası, MSAA ve ton eşleme yoktur; az sayıda gölgesiz nokta ışık ve doğrusal kara sis kullanılır. Bu makinede dikey eşitleme kapalıyken 1280×720 pencerede 200+ kare/sn ölçüldü.
+
+## Çalıştırma
+
+Rust 1.97+, Blender 5 ve bir Vulkan sürücüsü gerekir.
+
+```bash
+./build-assets.sh
+cargo run --release -p pddl
+```
+
+Geliştirme derlemesi `cargo run -p pddl`. Kurallar, pencere açmadan `cargo test -p pddl-rules` ile sınanır.
+
+`PDDL_SEED` atış dizisini sabitler. `PDDL_MUTE=1` sesi kapatır. `PDDL_RES=480x270` iç çözünürlüğü zorlar. `PDDL_FPS=1` beş saniyede bir kare hızını yazar, `PDDL_NOVSYNC=1` dikey eşitlemeyi kapatır.
+
+## Tuşlar
+
+Space veya Enter asıl eylemdir: menüde iniş, eğitimde sonraki sayfa, atış, oturmuş sonucu kabul, aşama sonu, ölümden sonra menü. Zar dönerken Space dönüşü keser ve sonucu hemen yazar. M tüccar. Esc tüccarı kapatır veya eğitimi atlar. Tüccarda 1, 2, 3 satın alır. Q yalnız menüden çıkar.
+
+## Lisans
+
+Oyun kodu GPL-3.0-or-later. Noto Sans, `assets/fonts/OFL.txt` altındaki SIL Open Font License 1.1 ile gelir. Sesler bu depoda üretilir; üçüncü parti örnek kullanılmaz.
