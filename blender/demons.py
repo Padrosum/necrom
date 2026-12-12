@@ -1,4 +1,4 @@
-"""Altı iblis, PS2 korku bütçesi (her biri ~1–4 bin üçgen, 64 piksel dokular).
+"""On iki iblis, PS2 korku bütçesi (her biri ~1–4 bin üçgen, 64 piksel dokular).
 
 Blender'da -Y kameraya bakar; glTF'te bu +Z'dir. Her iblisin "Body" örgüsü ve
 oyunda seğirtilen "Head" eklemi vardır; ağzı olanlarda "Jaw" eklemi başın
@@ -415,6 +415,331 @@ def build_archdemon(root):
     rig(root, body, head, neck)
 
 
+# ---------------------------------------------------------------- 7. Cadı
+
+def build_witch(root):
+    skin = ps2.tmat("witch-skin", ps2.tex_skin(81, (0.42, 0.44, 0.30), (0.2, 0.1, 0.1), 64, spots=0.3))
+    rag = ps2.tmat("witch-rag", ps2.tex_cloth(82, (0.09, 0.07, 0.08), (0.02, 0.0, 0.0), 64, 0.3), double=True)
+    hair = ps2.tmat("witch-hair", ps2.tex_hair(83, 64, (5.5, 5.5, 5.2)), double=True)
+    wood = ps2.tmat("witch-wood", ps2.tex_wood(84, 32))
+    bone = ps2.tmat("witch-bone", ps2.tex_bone(85, 32, 0.8))
+    tooth = ps2.flat("witch-tooth", (0.55, 0.45, 0.2), rough=0.6)
+    gum = ps2.flat("witch-mouth", (0.08, 0.0, 0.01))
+    eyem = ps2.flat("witch-eye", (1.0, 0.9, 0.2), emit=(1.0, 0.85, 0.1), strength=5.0)
+
+    body = []
+    robe = ps2.tube("robe", (0, 0.06, 0.0), (0, 0.08, 1.25), 0.42, 0.2, rag, seg=9)
+    ps2.jitter(robe, 0.03, 11)
+    body.append(robe)
+    body.append(ps2.ball("hump", (0, 0.16, 1.32), (0.24, 0.2, 0.2), rag, seg=8, rings=5))
+    rng = random.Random(81)
+    for i in range(8):
+        a = math.tau * i / 8
+        x, y = math.cos(a) * 0.4, math.sin(a) * 0.4 + 0.06
+        body.append(ps2.spike(f"rag{i}", (x, y, 0.3), (x * 1.15, y * 1.15, rng.uniform(0, 0.06)), 0.1, rag, seg=3))
+    # sol el: kafatası başlı asa
+    body += ps2.limb("armL", [(-0.2, 0.0, 1.3), (-0.34, -0.12, 1.05), (-0.36, -0.26, 1.0)], [0.045, 0.03, 0.022], rag)
+    body += finger_claws("fngL", (-0.36, -0.26, 1.0), (0.4, -0.3, 0.2), 0.6, 0.1, 4, skin, bone)
+    body.append(ps2.tube("staff", (-0.38, -0.28, 0.0), (-0.36, -0.26, 1.7), 0.025, 0.02, wood, seg=5))
+    body.append(ps2.ball("staffskull", (-0.36, -0.26, 1.78), (0.08, 0.09, 0.08), bone, seg=6, rings=4))
+    body.append(ps2.ball("staffeyes", (-0.36, -0.34, 1.79), (0.05, 0.02, 0.02), gum, seg=4, rings=3))
+    # sağ el: kemik parmağıyla oyuncuyu gösterir
+    body += ps2.limb("armR", [(0.2, 0.0, 1.3), (0.3, -0.3, 1.2), (0.22, -0.58, 1.2)], [0.045, 0.03, 0.022], rag)
+    body += finger_claws("fngR", (0.22, -0.58, 1.2), (-0.2, -1, 0.0), 0.3, 0.18, 2, skin, bone)
+
+    neck = V((0, -0.04, 1.36))
+    head = [
+        ps2.tube("neck", (0, 0.02, 1.3), (0, -0.08, 1.4), 0.05, 0.045, skin),
+        ps2.ball("skull", (0, -0.1, 1.5), (0.12, 0.13, 0.14), skin, seg=8, rings=6),
+        ps2.spike("nose", (0, -0.22, 1.52), (0, -0.36, 1.42), 0.03, skin, seg=4),
+        ps2.ball("wart", (0.015, -0.3, 1.47), (0.014,) * 3, skin, seg=4, rings=3),
+        ps2.spike("chin", (0, -0.18, 1.38), (0, -0.27, 1.32), 0.035, skin, seg=4),
+        ps2.ball("mouth", (0, -0.21, 1.41), (0.06, 0.02, 0.018), gum, seg=6, rings=3),
+        eye("eyeL", (-0.045, -0.215, 1.54), 0.018, eyem), eye("eyeR", (0.045, -0.215, 1.54), 0.018, eyem),
+        # sivri, eğri, yırtık şapka
+        ps2.tube("brim", (0, -0.06, 1.6), (0, -0.06, 1.63), 0.3, 0.29, rag, seg=9),
+        ps2.tube("cone", (0, -0.06, 1.62), (0.05, -0.02, 1.95), 0.15, 0.07, rag, seg=7),
+        ps2.spike("tip", (0.05, -0.02, 1.95), (0.2, 0.08, 2.05), 0.07, rag, seg=5),
+    ]
+    head += teeth("t", (0, -0.225, 1.415), 0.09, 3, 0.03, tooth, down=True)
+    for i in range(12):  # seyrek beyaz saç tutamları
+        a = math.pi * (0.1 + 0.8 * i / 11)
+        x = math.cos(a) * 0.14
+        head.append(ps2.tube(f"hair{i}", (x, -0.02 + abs(x) * 0.2, 1.58), (x * 1.6, 0.0, 1.05 + (i % 3) * 0.08),
+                             0.02, 0.008, hair, seg=3))
+    rig(root, body, head, neck)
+
+
+# ---------------------------------------------------------------- 8. Gulyabani
+
+def build_ghoul(root):
+    skin = ps2.tmat("ghoul-skin", ps2.tex_skin(91, (0.36, 0.38, 0.36), (0.15, 0.2, 0.12), 64, spots=0.25))
+    bone = ps2.tmat("ghoul-bone", ps2.tex_bone(92, 32, 0.9))
+    tooth = ps2.flat("ghoul-tooth", (0.7, 0.62, 0.42), rough=0.5)
+    gum = ps2.flat("ghoul-mouth", (0.12, 0.01, 0.02))
+    blind = ps2.flat("ghoul-eye", (0.85, 0.88, 0.85), emit=(0.6, 0.65, 0.6), strength=2.0)
+    blood = ps2.flat("ghoul-blood", (0.25, 0.0, 0.0), rough=0.4)
+
+    body = []
+    # kambur, öne eğik gövde; dizleri yerde
+    body.append(ps2.ball("pelvis", (0, 0.2, 0.6), (0.15, 0.13, 0.12), skin))
+    body.append(ps2.tube("spine", (0, 0.2, 0.62), (0, -0.1, 1.08), 0.12, 0.17, skin, seg=8))
+    body.append(ps2.ball("back", (0, 0.0, 1.06), (0.24, 0.19, 0.16), skin))
+    for k in range(8):
+        t = k / 7
+        y, z = 0.2 - t * 0.3, 0.68 + t * 0.44
+        body.append(ps2.spike(f"vert{k}", (0, y + 0.1, z), (0, y + 0.18, z + 0.03), 0.026, bone, seg=4))
+    for k in range(5):
+        z = 0.86 + k * 0.045
+        for sx in (-1, 1):
+            body.append(ps2.tube(f"rib{k}{sx}", (sx * 0.07, -0.16, z), (sx * 0.19, -0.02, z - 0.03), 0.01, 0.008, skin, seg=3))
+    for sx in (-1, 1):
+        body += ps2.limb(f"leg{sx}", [(sx * 0.12, 0.2, 0.58), (sx * 0.22, -0.05, 0.36), (sx * 0.2, 0.25, 0.05)],
+                         [0.055, 0.04, 0.03], skin)
+    # çok uzun kollar: elleri masanın kenarını kavrar
+    for sx in (-1, 1):
+        body += ps2.limb(f"arm{sx}", [(sx * 0.22, -0.08, 1.12), (sx * 0.46, -0.2, 0.98), (sx * 0.42, -0.5, 0.9),
+                                     (sx * 0.34, -0.85, 0.86)], [0.045, 0.035, 0.028, 0.022], skin)
+        body += finger_claws(f"fng{sx}", (sx * 0.34, -0.85, 0.86), (sx * -0.2, -1, -0.6), 1.0, 0.2, 4, skin, bone)
+    # elinde kemirilmiş bir uyluk kemiği
+    body.append(ps2.tube("femur", (0.3, -0.8, 0.9), (0.05, -0.92, 1.0), 0.02, 0.02, bone, seg=5))
+    body.append(ps2.ball("femurA", (0.05, -0.92, 1.0), (0.04, 0.035, 0.035), bone, seg=5, rings=3))
+    body.append(ps2.ball("femurB", (0.3, -0.8, 0.9), (0.035, 0.03, 0.04), blood, seg=5, rings=3))
+
+    neck = V((0, -0.2, 1.12))
+    head = [
+        ps2.tube("neck", (0, -0.12, 1.1), (0, -0.26, 1.18), 0.06, 0.055, skin),
+        ps2.ball("cranium", (0, -0.28, 1.32), (0.12, 0.17, 0.15), skin, seg=8, rings=6, rot=(0.6, 0, 0)),
+        ps2.ball("brow", (0, -0.38, 1.3), (0.11, 0.05, 0.04), skin, seg=6, rings=4),
+        ps2.ball("sockL", (-0.045, -0.4, 1.27), (0.03, 0.015, 0.025), gum, seg=6, rings=3),
+        ps2.ball("sockR", (0.045, -0.4, 1.27), (0.03, 0.015, 0.025), gum, seg=6, rings=3),
+        eye("eyeL", (-0.045, -0.41, 1.27), 0.016, blind), eye("eyeR", (0.045, -0.41, 1.27), 0.016, blind),
+        ps2.box("upper", (0, -0.42, 1.2), (0.13, 0.06, 0.04), skin),
+    ]
+    head += teeth("tu", (0, -0.45, 1.18), 0.12, 8, 0.045, tooth, down=True, curve=0.03)
+    jaw_at = V((0, -0.3, 1.18))
+    jaw = [ps2.box("jaw", (0, -0.4, 1.1), (0.12, 0.12, 0.035), skin, rot=(-0.3, 0, 0)),
+           ps2.box("jawgum", (0, -0.42, 1.125), (0.1, 0.09, 0.015), blood, rot=(-0.3, 0, 0))]
+    jaw += teeth("tl", (0, -0.45, 1.13), 0.11, 7, 0.04, tooth, down=False, curve=0.03)
+    rig(root, body, head, neck, jaw, jaw_at)
+
+
+# ---------------------------------------------------------------- 9. Albastı
+
+def build_albasti(root):
+    pale = ps2.tmat("alb-skin", ps2.tex_skin(101, (0.80, 0.78, 0.74), (0.55, 0.2, 0.25), 64))
+    hair = ps2.tmat("alb-hair", ps2.tex_hair(102, 64, (7.0, 1.6, 0.6)), double=True)
+    dress = ps2.tmat("alb-dress", ps2.tex_cloth(103, (0.05, 0.03, 0.035), (0.25, 0.0, 0.0), 64, 0.35), double=True)
+    void = ps2.flat("alb-void", (0.0, 0.0, 0.0))
+    eyem = ps2.flat("alb-eye", (1.0, 0.15, 0.1), emit=(1.0, 0.1, 0.05), strength=6.0)
+    nail = ps2.flat("alb-nail", (0.1, 0.05, 0.05), rough=0.4)
+
+    body = []
+    gown = ps2.tube("gown", (0, 0.04, 0.0), (0, 0.0, 1.62), 0.34, 0.13, dress, seg=10)
+    ps2.jitter(gown, 0.02, 13)
+    body.append(gown)
+    body.append(ps2.ball("chest", (0, 0.0, 1.6), (0.16, 0.1, 0.1), dress))
+    # iki kol da kameraya uzanmış, aşırı uzun parmaklar
+    for sx in (-1, 1):
+        body += ps2.limb(f"arm{sx}", [(sx * 0.16, 0.0, 1.62), (sx * 0.3, -0.25, 1.48), (sx * 0.24, -0.6, 1.32)],
+                         [0.03, 0.025, 0.02], pale)
+        body += finger_claws(f"fng{sx}", (sx * 0.24, -0.6, 1.32), (sx * -0.1, -1, -0.2), 1.0, 0.26, 5, pale, nail)
+
+    # boyun fazla uzun ve yana kırık
+    neck = V((0, 0.0, 1.68))
+    head = [
+        ps2.tube("neck1", (0, 0.0, 1.62), (0.04, -0.02, 1.82), 0.035, 0.03, pale, seg=5),
+        ps2.tube("neck2", (0.04, -0.02, 1.82), (0.1, -0.04, 1.95), 0.03, 0.03, pale, seg=5),
+        ps2.ball("face", (0.12, -0.06, 2.04), (0.09, 0.1, 0.12), pale, seg=8, rings=6, rot=(0, 0.4, 0)),
+        ps2.ball("sockL", (0.08, -0.15, 2.07), (0.028, 0.012, 0.03), void, seg=6, rings=3),
+        ps2.ball("sockR", (0.155, -0.15, 2.05), (0.028, 0.012, 0.03), void, seg=6, rings=3),
+        eye("eyeL", (0.08, -0.16, 2.07), 0.009, eyem), eye("eyeR", (0.155, -0.16, 2.05), 0.009, eyem),
+        ps2.ball("mouth", (0.13, -0.15, 1.97), (0.045, 0.012, 0.012), void, seg=6, rings=3),
+        ps2.ball("scalp", (0.12, -0.03, 2.1), (0.1, 0.1, 0.09), hair, seg=8, rings=5),
+    ]
+    # alev gibi kızıl saç: yukarı ve yanlara savrulmuş
+    rng = random.Random(102)
+    for i in range(16):
+        a = math.tau * i / 16
+        d = V((math.cos(a), 0.3 + rng.uniform(-0.2, 0.2), math.sin(a) * 0.6 + 0.4)).normalized()
+        base = V((0.12, -0.03, 2.1)) + d * 0.07
+        tip = base + d * rng.uniform(0.3, 0.55) + V((0, 0.05, -0.15 if d.z < 0.2 else 0.1))
+        head.append(ps2.spike(f"hair{i}", base, tip, 0.04, hair, seg=3))
+    for i in range(7):  # arkada bele kadar
+        x = (i / 6 - 0.5) * 0.24 + 0.12
+        head.append(ps2.tube(f"back{i}", (x, 0.04, 2.08), (x * 1.3, 0.12, 1.3), 0.035, 0.012, hair, seg=3))
+    rig(root, body, head, neck)
+
+
+# ---------------------------------------------------------------- 10. Karakoncolos
+
+def build_karakoncolos(root):
+    fur = ps2.tmat("kara-fur", ps2.tex_hair(111, 64, (2.0, 1.45, 1.1)), double=True)
+    skin = ps2.tmat("kara-skin", ps2.tex_skin(112, (0.2, 0.14, 0.12), (0.06, 0.02, 0.02), 32))
+    claw = ps2.tmat("kara-claw", ps2.tex_bone(113, 32, 1.0))
+    tooth = ps2.flat("kara-tooth", (0.8, 0.75, 0.55), rough=0.5)
+    gum = ps2.flat("kara-mouth", (0.15, 0.0, 0.0))
+    eyem = ps2.flat("kara-eye", (0.4, 1.0, 0.3), emit=(0.3, 1.0, 0.2), strength=7.0)
+    ice = ps2.flat("kara-ice", (0.6, 0.75, 0.85), rough=0.3)
+
+    body = []
+    # iri, kamburu çıkık, kıllı gövde
+    trunk = ps2.ball("trunk", (0, 0.1, 1.1), (0.42, 0.34, 0.5), fur, seg=9, rings=6)
+    ps2.jitter(trunk, 0.04, 17)
+    body.append(trunk)
+    body.append(ps2.ball("hump", (0, 0.22, 1.5), (0.34, 0.26, 0.24), fur, seg=8, rings=5))
+    rng = random.Random(111)
+    for i in range(22):  # kürk tutamları
+        a = rng.uniform(0, math.tau)
+        z = rng.uniform(0.75, 1.6)
+        p = V((math.cos(a) * 0.38, math.sin(a) * 0.3 + 0.1, z))
+        d = (p - V((0, 0.1, 1.1))).normalized()
+        body.append(ps2.spike(f"tuft{i}", p, p + d * 0.14 + V((0, 0, -0.08)), 0.06, fur, seg=3))
+    for sx in (-1, 1):
+        body += ps2.limb(f"leg{sx}", [(sx * 0.2, 0.1, 0.75), (sx * 0.28, -0.05, 0.4), (sx * 0.26, 0.05, 0.05)],
+                         [0.13, 0.1, 0.07], fur)
+        # kalın kollar, yere sarkan dev pençeler
+        body += ps2.limb(f"arm{sx}", [(sx * 0.4, 0.0, 1.45), (sx * 0.62, -0.15, 1.1), (sx * 0.55, -0.4, 0.92)],
+                         [0.12, 0.09, 0.07], fur)
+        body += finger_claws(f"fng{sx}", (sx * 0.55, -0.4, 0.92), (0, -1, -0.3), 0.9, 0.34, 4, skin, claw)
+    for i in range(5):  # kürke yapışmış buz sarkıtları
+        x = -0.3 + i * 0.15
+        body.append(ps2.spike(f"ice{i}", (x, -0.25, 0.85), (x, -0.27, 0.68 - (i % 2) * 0.05), 0.015, ice, seg=3))
+
+    neck = V((0, -0.1, 1.58))
+    head = [
+        ps2.ball("head", (0, -0.2, 1.72), (0.24, 0.22, 0.22), fur, seg=8, rings=6),
+        ps2.ball("face", (0, -0.36, 1.68), (0.17, 0.08, 0.15), skin, seg=7, rings=5),
+        ps2.ball("snout", (0, -0.45, 1.62), (0.1, 0.07, 0.06), skin, seg=6, rings=4),
+        eye("eyeL", (-0.075, -0.43, 1.74), 0.022, eyem), eye("eyeR", (0.075, -0.43, 1.74), 0.022, eyem),
+        ps2.box("upperlip", (0, -0.48, 1.585), (0.16, 0.05, 0.03), gum),
+    ]
+    head += teeth("tu", (0, -0.505, 1.575), 0.15, 8, 0.05, tooth, down=True, curve=0.03)
+    for sx in (-1, 1):  # sivri, uzun, yana açılmış kulaklar ve kıvrık boynuz
+        head.append(ps2.spike(f"ear{sx}", (sx * 0.18, -0.16, 1.86), (sx * 0.42, -0.1, 2.08), 0.06, fur, seg=3))
+        head += horn(f"horn{sx}", (sx * 0.08, -0.25, 1.9), [(sx * 0.06, 0.0, 0.12), (sx * 0.08, 0.08, 0.1),
+                                                              (sx * 0.02, 0.12, 0.0)], 0.035, claw, seg=4)
+    jaw_at = V((0, -0.32, 1.56))
+    jaw = [ps2.box("jaw", (0, -0.43, 1.53), (0.15, 0.13, 0.04), skin),
+           ps2.box("tongue", (0, -0.44, 1.555), (0.1, 0.1, 0.012), gum)]
+    jaw += teeth("tl", (0, -0.5, 1.55), 0.14, 7, 0.045, tooth, down=False, curve=0.03)
+    rig(root, body, head, neck, jaw, jaw_at)
+
+
+# ---------------------------------------------------------------- 11. Kör Rahibe
+
+def build_nun(root):
+    habit = ps2.tmat("nun-habit", ps2.tex_cloth(121, (0.09, 0.08, 0.09), (0.2, 0.0, 0.0), 64, 0.2), double=True)
+    linen = ps2.tmat("nun-linen", ps2.tex_cloth(122, (0.72, 0.7, 0.64), (0.35, 0.02, 0.02), 64, 0.45))
+    pale = ps2.tmat("nun-skin", ps2.tex_skin(123, (0.66, 0.62, 0.6), (0.4, 0.2, 0.25), 64, spots=0.1))
+    thread = ps2.flat("nun-thread", (0.05, 0.02, 0.02))
+    tears = ps2.flat("nun-tears", (0.35, 0.0, 0.0), rough=0.3)
+    wax = ps2.flat("nun-wax", (0.8, 0.75, 0.6))
+    flame = ps2.flat("nun-flame", (1.0, 0.7, 0.3), emit=(1.0, 0.6, 0.2), strength=8.0)
+    bead = ps2.flat("nun-bead", (0.15, 0.08, 0.05), rough=0.5)
+    iron = ps2.tmat("nun-iron", ps2.tex_metal(124, (0.2, 0.18, 0.16), 32, 0.5), rough=0.6, metal=0.4)
+
+    body = []
+    robe = ps2.tube("robe", (0, 0.04, 0.0), (0, 0.02, 1.5), 0.4, 0.2, habit, seg=10)
+    ps2.jitter(robe, 0.02, 19)
+    body.append(robe)
+    body.append(ps2.ball("shoulders", (0, 0.02, 1.48), (0.27, 0.17, 0.12), habit, seg=8, rings=4))
+    body.append(ps2.tube("collar", (0, -0.0, 1.46), (0, -0.0, 1.56), 0.22, 0.12, linen, seg=8))
+    # elleri göğüste: birinde mum, ötekinden tespih sarkar
+    for sx in (-1, 1):
+        body += ps2.limb(f"arm{sx}", [(sx * 0.24, 0.0, 1.44), (sx * 0.3, -0.12, 1.2), (sx * 0.08, -0.26, 1.24)],
+                         [0.06, 0.05, 0.04], habit)
+        body.append(ps2.ball(f"hand{sx}", (sx * 0.06, -0.28, 1.25), (0.04, 0.035, 0.05), pale, seg=6, rings=4))
+    body.append(ps2.tube("candle", (0.0, -0.3, 1.24), (0.0, -0.3, 1.42), 0.025, 0.022, wax, seg=6))
+    body.append(ps2.spike("flame", (0.0, -0.3, 1.42), (0.0, -0.3, 1.5), 0.014, flame, seg=4))
+    for k in range(12):
+        t = k / 11
+        body.append(ps2.ball(f"bead{k}", (-0.06 + math.sin(t * math.pi) * 0.05, -0.29 - t * 0.02, 1.22 - t * 0.3),
+                             (0.012,) * 3, bead, seg=4, rings=3))
+    body.append(ps2.box("cross", (-0.02, -0.31, 0.9), (0.012, 0.012, 0.08), iron))
+    body.append(ps2.box("crossbar", (-0.02, -0.31, 0.92), (0.05, 0.012, 0.012), iron))
+
+    neck = V((0, -0.02, 1.56))
+    head = [
+        ps2.ball("face", (0, -0.06, 1.7), (0.09, 0.1, 0.12), pale, seg=8, rings=6),
+        ps2.ball("wimple", (0, 0.0, 1.71), (0.13, 0.13, 0.15), linen, seg=8, rings=6),
+        ps2.ball("veil", (0, 0.04, 1.75), (0.16, 0.16, 0.16), habit, seg=8, rings=6),
+        ps2.tube("veilback", (0, 0.08, 1.75), (0, 0.16, 1.2), 0.15, 0.22, habit, seg=7),
+        ps2.box("band", (0, -0.1, 1.79), (0.2, 0.04, 0.035), linen),
+    ]
+    # gözler dikili, kanlı yaş izi; ağız da dikili
+    for sx in (-1, 1):
+        x = sx * 0.035
+        head.append(ps2.box(f"lid{sx}", (x, -0.155, 1.72), (0.04, 0.01, 0.006), thread))
+        for k in range(3):
+            head.append(ps2.box(f"st{sx}{k}", (x - 0.012 + k * 0.012, -0.157, 1.72), (0.003, 0.01, 0.022), thread))
+        head.append(ps2.box(f"tear{sx}", (x, -0.155, 1.67), (0.008, 0.01, 0.09), tears))
+    head.append(ps2.box("mouth", (0, -0.15, 1.63), (0.05, 0.01, 0.006), thread))
+    for k in range(4):
+        head.append(ps2.box(f"ms{k}", (-0.018 + k * 0.012, -0.152, 1.63), (0.003, 0.01, 0.02), thread))
+    rig(root, body, head, neck)
+
+
+# ---------------------------------------------------------------- 12. Örümcek Ana
+
+def build_spider(root):
+    chitin = ps2.tmat("sp-chitin", ps2.tex_metal(131, (0.07, 0.05, 0.06), 64, 0.15), rough=0.5)
+    pale = ps2.tmat("sp-skin", ps2.tex_skin(132, (0.62, 0.6, 0.58), (0.35, 0.1, 0.18), 64, spots=0.2))
+    bone = ps2.tmat("sp-bone", ps2.tex_bone(133, 32, 0.7))
+    hair = ps2.tmat("sp-hair", ps2.tex_hair(134, 64), double=True)
+    void = ps2.flat("sp-void", (0.0, 0.0, 0.0))
+    eyem = ps2.flat("sp-eye", (1.0, 0.05, 0.1), emit=(1.0, 0.02, 0.08), strength=7.0)
+    tooth = ps2.flat("sp-fang", (0.2, 0.05, 0.05), rough=0.4)
+
+    body = []
+    abdomen = ps2.ball("abdomen", (0, 0.45, 0.6), (0.36, 0.45, 0.32), chitin, seg=9, rings=6)
+    body.append(abdomen)
+    body.append(ps2.ball("thorax", (0, 0.0, 0.62), (0.24, 0.26, 0.18), chitin, seg=8, rings=5))
+    # sırtında kafatası deseni: üç soluk leke
+    for k, (x, y) in enumerate([(-0.1, 0.4), (0.1, 0.4), (0.0, 0.6)]):
+        body.append(ps2.ball(f"mark{k}", (x, y, 0.9), (0.06, 0.06, 0.02), bone, seg=5, rings=3))
+    # sekiz uzun bacak
+    for i in range(4):
+        for sx in (-1, 1):
+            a = (-0.55 + i * 0.37)
+            base = V((sx * 0.18, a * 0.35, 0.62))
+            knee = V((sx * (0.55 + i * 0.04), a * 0.9 - 0.1, 1.05 - i * 0.05))
+            foot = V((sx * (0.75 + i * 0.05), a * 1.3 - 0.15, 0.0))
+            body += ps2.limb(f"leg{i}{sx}", [base, knee, foot], [0.04, 0.03, 0.006], chitin, seg=5)
+            body.append(ps2.spike(f"spur{i}{sx}", knee, knee + V((0, 0, 0.1)), 0.02, bone, seg=3))
+    # öndeki insan gövdesi: kaburgalı, soluk
+    body.append(ps2.tube("torso", (0, -0.15, 0.7), (0, -0.2, 1.3), 0.13, 0.16, pale, seg=8))
+    body.append(ps2.ball("chest", (0, -0.2, 1.28), (0.18, 0.12, 0.12), pale))
+    for k in range(5):
+        z = 0.92 + k * 0.07
+        for sx in (-1, 1):
+            body.append(ps2.tube(f"rib{k}{sx}", (sx * 0.04, -0.34, z), (sx * 0.15, -0.27, z - 0.03), 0.009, 0.007, bone, seg=3))
+    for sx in (-1, 1):
+        body += ps2.limb(f"arm{sx}", [(sx * 0.18, -0.2, 1.34), (sx * 0.34, -0.4, 1.2), (sx * 0.2, -0.62, 1.05)],
+                         [0.035, 0.028, 0.02], pale)
+        body += finger_claws(f"fng{sx}", (sx * 0.2, -0.62, 1.05), (0, -1, -0.4), 1.0, 0.2, 4, pale, chitin)
+
+    neck = V((0, -0.2, 1.38))
+    head = [
+        ps2.tube("neck", (0, -0.2, 1.36), (0, -0.24, 1.46), 0.045, 0.04, pale),
+        ps2.ball("skull", (0, -0.26, 1.58), (0.11, 0.12, 0.13), pale, seg=8, rings=6),
+        ps2.ball("scalp", (0, -0.22, 1.63), (0.12, 0.12, 0.1), hair, seg=8, rings=5),
+        ps2.ball("mouth", (0, -0.37, 1.5), (0.05, 0.02, 0.04), void, seg=6, rings=4),
+    ]
+    # altı göz: iki büyük, dört küçük alnın üstüne dizili
+    for k, (x, z, r) in enumerate([(-0.04, 1.59, 0.018), (0.04, 1.59, 0.018), (-0.07, 1.64, 0.011),
+                                   (0.07, 1.64, 0.011), (-0.025, 1.66, 0.01), (0.025, 1.66, 0.01)]):
+        head.append(eye(f"eye{k}", (x, -0.37 + abs(x) * 0.3, z), r, eyem))
+    for i in range(9):  # arkaya dökülen siyah saç
+        x = (i / 8 - 0.5) * 0.22
+        head.append(ps2.tube(f"hair{i}", (x, -0.16, 1.66), (x * 1.5, -0.04, 1.15), 0.03, 0.01, hair, seg=3))
+    jaw_at = V((0, -0.32, 1.5))
+    jaw = []
+    for sx in (-1, 1):  # yanlara açılan keliser dişler
+        jaw.append(ps2.spike(f"chel{sx}", (sx * 0.04, -0.36, 1.49), (sx * 0.07, -0.44, 1.38), 0.022, tooth, seg=4))
+    rig(root, body, head, neck, jaw, jaw_at)
+
+
 def export(name, builder):
     lib.reset()
     root = lib.empty(name)
@@ -424,12 +749,22 @@ def export(name, builder):
 
 
 def main():
+    only = os.environ.get("PDDL_ONLY")
+    if only:
+        export(only, globals()[f"build_{only}"])
+        return
     export("imp", build_imp)
     export("shade", build_shade)
     export("wraith", build_wraith)
     export("hound", build_hound)
     export("brute", build_brute)
     export("archdemon", build_archdemon)
+    export("witch", build_witch)
+    export("ghoul", build_ghoul)
+    export("albasti", build_albasti)
+    export("karakoncolos", build_karakoncolos)
+    export("nun", build_nun)
+    export("spider", build_spider)
 
 
 if __name__ == "__main__":

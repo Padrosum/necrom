@@ -1,5 +1,7 @@
 # PDDL — Padros' Demonic Dice Land
 
+![PDDL](brand/banner.png)
+
 Linux'ta çalışan, Rust ve Blender ile sıfırdan yazılmış karanlık fantezi zar düellosu. Tarayıcıdaki [pdiceland](https://github.com/Padrosum/pdiceland) kurallarının yerli yeniden yazımıdır. GPL-3.0-or-later.
 
 ## Neden böyle
@@ -16,10 +18,18 @@ Atış önceden belirlenir. Zar o yüze oturacak biçimde döner. Fizik motoruna
 | --- | --- | --- |
 | Küçük İmp | d6 | 100 |
 | Gölge İblis | d6+1 | 150 |
+| Cadı | d6+1 | 160 |
 | Hortlak | d8 | 200 |
+| Gulyabani | d8 | 210 |
 | Cehennem Tazısı | d8+1 | 250 |
+| Albastı | d8+1 | 260 |
+| Karakoncolos | d10 | 300 |
 | İblis | d10+1 | 350 |
+| Kör Rahibe | d10+2 | 380 |
+| Örümcek Ana | d12+1 | 430 |
 | Başiblis | d12+2 | 500 |
+
+Sekiz aşamanın her biri üç iblis dizer; Cadı'dan Başiblis'e doğru sertleşir. Sekizinci aşamadan sonra son dizi tekrar eder, on yedinciden sonra yalnız Başiblis kalır.
 
 Aşama bonusu `floor((aşama − 1) / 2)` her rakip zarına eklenir. Altın, zar oturunca yazılır.
 
@@ -34,6 +44,8 @@ Tüccar karşılaşmalar arasında açılır. Fiyat `round(taban × (1 + (aşama
 ## Görüntü ve korku
 
 Sahne PS2 dönemi gibi çizilir. 3B kamera pencereden küçük bir tuvale (yaklaşık 300 satır, ör. 1600×900 pencerede 533×300) çizer. Tuval `assets/shaders/ps2.wesl` son işleminden geçer: kanal başına 5 bit renk, 4×4 Bayer dither, film tanesi, vinyet. Sonra keskin piksellerle pencereye büyütülür. Arayüz tam çözünürlükte kalır. Dokular 32–128 piksel ve en yakın komşu süzgeçli, modeller az çokgenli (sunak ~23 bin üçgen, iblisler 700–2900).
+
+On iki iblisin altısı Türk folklorundan: Cadı, Gulyabani, Albastı, Karakoncolos, Kör Rahibe, Örümcek Ana. Logo ve banner `blender/brand.py` + `tools/brand.py` ile üretilir (`brand/`).
 
 Korku sistemleri `crates/pddl/src/horror.rs` içindedir. İblisin başı rastgele seğirir, çenesi takırdar. Yenilgide mumlar söner, ekran kana çeker, iblis masaya atılıp çığlık atar, kamera sarsılır. Son canda kalp atışı başlar, karanlıktan ara sıra fısıltı gelir.
 
@@ -50,7 +62,7 @@ cargo run --release -p pddl
 
 Geliştirme derlemesi `cargo run -p pddl`. Kurallar, pencere açmadan `cargo test -p pddl-rules` ile sınanır.
 
-`PDDL_SEED` atış dizisini sabitler. `PDDL_MUTE=1` sesi kapatır. `PDDL_RES=480x270` iç çözünürlüğü zorlar. `PDDL_FPS=1` beş saniyede bir kare hızını yazar, `PDDL_NOVSYNC=1` dikey eşitlemeyi kapatır.
+`PDDL_SEED` atış dizisini sabitler. `PDDL_MUTE=1` sesi kapatır. `PDDL_RES=480x270` iç çözünürlüğü zorlar. `PDDL_FPS=1` beş saniyede bir kare hızını yazar, `PDDL_NOVSYNC=1` dikey eşitlemeyi kapatır. `PDDL_STAGE=7 PDDL_FOE=2` denemek için inişte doğrudan o aşamanın o iblisine atlar.
 
 ## Tuşlar
 

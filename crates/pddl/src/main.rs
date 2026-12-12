@@ -117,9 +117,31 @@ fn main() {
         )
         .add_systems(
             Update,
-            (view::bob, hud::paint_buttons, fit_ui),
+            (view::bob, hud::paint_buttons, fit_ui, jump_to_stage),
         )
         .run();
+}
+
+/// Deneme için: `PDDL_STAGE=7 PDDL_FOE=2` inişte doğrudan o aşamanın o iblisine atlar.
+fn jump_to_stage(mut run: ResMut<RunState>) {
+    if run.phase == Phase::AwaitRoll {
+        jump_once(&mut run);
+    }
+}
+
+fn jump_once(run: &mut Run) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if DONE.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let Some(stage) = std::env::var("PDDL_STAGE").ok().and_then(|s| s.parse::<u32>().ok()) else {
+        return;
+    };
+    let foe = std::env::var("PDDL_FOE").ok().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
+    run.stage = stage.max(1);
+    run.encounter = foe.min(pddl_rules::ENCOUNTERS_PER_STAGE - 1);
+    run.revision += 1;
 }
 
 fn seed() -> u64 {
@@ -163,6 +185,9 @@ fn autopilot(mut run: ResMut<RunState>, mut shot: ResMut<Shot>) {
     if run.phase == Phase::Menu {
         run.new_game();
         run.skip_tutorial();
+    }
+    if run.phase == Phase::AwaitRoll {
+        jump_once(&mut run);
     }
     if run.phase == Phase::AwaitRoll && !shot.rolled {
         run.roll();

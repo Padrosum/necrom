@@ -23,15 +23,27 @@ pub enum EnemyId {
     Hellhound,
     Demon,
     Archdemon,
+    Witch,
+    Ghoul,
+    Albasti,
+    Karakoncolos,
+    BlindNun,
+    SpiderMother,
 }
 
 impl EnemyId {
-    pub const ALL: [EnemyId; 6] = [
+    pub const ALL: [EnemyId; 12] = [
         EnemyId::Imp,
         EnemyId::Shade,
+        EnemyId::Witch,
         EnemyId::Wraith,
+        EnemyId::Ghoul,
         EnemyId::Hellhound,
+        EnemyId::Albasti,
+        EnemyId::Karakoncolos,
         EnemyId::Demon,
+        EnemyId::BlindNun,
+        EnemyId::SpiderMother,
         EnemyId::Archdemon,
     ];
 }
@@ -61,7 +73,7 @@ impl Enemy {
     }
 }
 
-const ENEMIES: [Enemy; 6] = [
+const ENEMIES: [Enemy; 12] = [
     Enemy {
         id: EnemyId::Imp,
         name: "Küçük İmp",
@@ -110,18 +122,69 @@ const ENEMIES: [Enemy; 6] = [
         bonus: 2,
         bounty: 500,
     },
+    Enemy {
+        id: EnemyId::Witch,
+        name: "Cadı",
+        blurb: "Kafatası asasıyla seni gösteriyor.",
+        sides: 6,
+        bonus: 1,
+        bounty: 160,
+    },
+    Enemy {
+        id: EnemyId::Ghoul,
+        name: "Gulyabani",
+        blurb: "Mezar kazar, kemik kemirir.",
+        sides: 8,
+        bonus: 0,
+        bounty: 210,
+    },
+    Enemy {
+        id: EnemyId::Albasti,
+        name: "Albastı",
+        blurb: "Kızıl saçlı, uzun parmaklı.",
+        sides: 8,
+        bonus: 1,
+        bounty: 260,
+    },
+    Enemy {
+        id: EnemyId::Karakoncolos,
+        name: "Karakoncolos",
+        blurb: "Zemheride kapını çalar.",
+        sides: 10,
+        bonus: 0,
+        bounty: 300,
+    },
+    Enemy {
+        id: EnemyId::BlindNun,
+        name: "Kör Rahibe",
+        blurb: "Gözleri dikili, yine de görür.",
+        sides: 10,
+        bonus: 2,
+        bounty: 380,
+    },
+    Enemy {
+        id: EnemyId::SpiderMother,
+        name: "Örümcek Ana",
+        blurb: "Ağında altı göz parlar.",
+        sides: 12,
+        bonus: 1,
+        bounty: 430,
+    },
 ];
 
 pub fn enemy(id: EnemyId) -> Enemy {
     ENEMIES.into_iter().find(|e| e.id == id).expect("bilinen iblis")
 }
 
-const POOLS: [[EnemyId; 3]; 5] = [
-    [EnemyId::Imp, EnemyId::Shade, EnemyId::Wraith],
-    [EnemyId::Shade, EnemyId::Imp, EnemyId::Wraith],
-    [EnemyId::Wraith, EnemyId::Shade, EnemyId::Hellhound],
-    [EnemyId::Hellhound, EnemyId::Wraith, EnemyId::Demon],
-    [EnemyId::Demon, EnemyId::Hellhound, EnemyId::Archdemon],
+const POOLS: [[EnemyId; 3]; 8] = [
+    [EnemyId::Imp, EnemyId::Shade, EnemyId::Witch],
+    [EnemyId::Witch, EnemyId::Shade, EnemyId::Wraith],
+    [EnemyId::Wraith, EnemyId::Ghoul, EnemyId::Hellhound],
+    [EnemyId::Ghoul, EnemyId::Albasti, EnemyId::Hellhound],
+    [EnemyId::Albasti, EnemyId::Karakoncolos, EnemyId::Demon],
+    [EnemyId::Karakoncolos, EnemyId::BlindNun, EnemyId::Demon],
+    [EnemyId::BlindNun, EnemyId::Demon, EnemyId::SpiderMother],
+    [EnemyId::Demon, EnemyId::SpiderMother, EnemyId::Archdemon],
 ];
 
 pub fn stage_enemies(stage: u32) -> [EnemyId; 3] {
@@ -135,7 +198,7 @@ pub fn stage_enemies(stage: u32) -> [EnemyId; 3] {
     for id in &mut row {
         if tier >= 2 {
             *id = EnemyId::Archdemon;
-        } else if matches!(id, EnemyId::Imp | EnemyId::Shade) {
+        } else if matches!(id, EnemyId::Imp | EnemyId::Shade | EnemyId::Witch) {
             *id = EnemyId::Wraith;
         }
     }
@@ -758,7 +821,7 @@ mod tests {
         run.primary();
         assert_eq!(run.stage, 2);
         assert_eq!(run.encounter, 0);
-        assert_eq!(run.foe().id, EnemyId::Shade);
+        assert_eq!(run.foe().id, EnemyId::Witch);
     }
 
     #[test]
@@ -790,19 +853,31 @@ mod tests {
     }
 
     #[test]
+    fn every_enemy_appears_and_has_a_table_die() {
+        for id in EnemyId::ALL {
+            assert!(POOLS.iter().flatten().any(|e| *e == id), "{id:?} hiçbir aşamada yok");
+            assert!(matches!(enemy(id).sides, 6 | 8 | 10 | 12));
+        }
+    }
+
+    #[test]
     fn stage_rows_escalate() {
         assert_eq!(
             stage_enemies(1),
-            [EnemyId::Imp, EnemyId::Shade, EnemyId::Wraith]
+            [EnemyId::Imp, EnemyId::Shade, EnemyId::Witch]
         );
         assert_eq!(stage_dice_bonus(1), 0);
         assert_eq!(stage_dice_bonus(3), 1);
         assert_eq!(
-            stage_enemies(6),
-            [EnemyId::Demon, EnemyId::Hellhound, EnemyId::Archdemon]
+            stage_enemies(8),
+            [EnemyId::Demon, EnemyId::SpiderMother, EnemyId::Archdemon]
         );
         assert_eq!(
-            stage_enemies(11),
+            stage_enemies(9),
+            [EnemyId::Demon, EnemyId::SpiderMother, EnemyId::Archdemon]
+        );
+        assert_eq!(
+            stage_enemies(17),
             [EnemyId::Archdemon, EnemyId::Archdemon, EnemyId::Archdemon]
         );
     }

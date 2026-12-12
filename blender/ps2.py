@@ -227,12 +227,13 @@ def tex_wood(seed=8, size=64):
     return image(f"wood{seed}", size, paint)
 
 
-def tex_hair(seed=9, size=64):
+def tex_hair(seed=9, size=64, tint=(1.0, 0.95, 0.95)):
+    """Tel tel saç/kürk; tint=(1,0.95,0.95) siyah saç, başka renkte kızıl, kahve."""
     def paint(u, v):
         strand = _hash(int(u * size * 0.5), 0, seed)
         n = fbm(u, v, seed, 4, 2)
         k = 0.03 + strand * 0.05 + n * 0.03
-        return (k, k * 0.95, k * 0.95)
+        return tuple(min(1.0, k * t) for t in tint)
     return image(f"hair{seed}", size, paint)
 
 
