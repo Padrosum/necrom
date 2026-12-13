@@ -10,7 +10,7 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::{observe, Activate, Button};
-use pddl_rules::{Phase, ITEMS, ROUNDS_TO_WIN, TUTORIAL_STEPS};
+use pddl_rules::{Phase, ITEMS, POINTS_MAX, POINTS_PRICES, ROUNDS_TO_WIN, SKINS, TUTORIAL_STEPS};
 
 use crate::horror::Comfort;
 use crate::RunState;
@@ -23,6 +23,8 @@ const BONE: Color = Color::srgb(0.87, 0.80, 0.67);
 const ASH: Color = Color::srgb(0.64, 0.58, 0.54);
 /// Mum altını: sayılar ve ödüller.
 const GOLD: Color = Color::srgb(0.90, 0.72, 0.36);
+/// Elmas: inişler arası kalıcı meta para. Altından soğuk, kırıktan berrak.
+const GEM: Color = Color::srgb(0.44, 0.78, 0.68);
 /// Kan: yalnız büyük başlık ve dolu can. Büyük yazıda 3:1 üstü.
 const BLOOD: Color = Color::srgb(0.86, 0.20, 0.14);
 /// Kurumuş kan: kenar.
@@ -60,11 +62,11 @@ const PAGES: [(&str, &str); 5] = [
     ),
     (
         "Zar",
-        "Senin zarın hep d6. İblisin zarı büyür. Bonus, yüz oturduktan sonra eklenir: zarın üstü doğal yüz, alttaki sayı toplam.",
+        "Senin zarın hep d6. İblisin zarı büyür. Bonus, yüz oturduktan sonra eklenir: zarın üstü doğal yüz, alttaki sayı toplam. Mağazadan aldığın zar puanı da senin toplamına eklenir.",
     ),
     (
         "Can ve altın",
-        "Üç canla başlarsın. Düello kaybı bir can götürür ve sıradaki iblis gelir. Kazanırsan ödül senin. Doğal 6 ile kazanmak 1,5×, iblisin iki katını atmak 2× altın.",
+        "Üç canla başlarsın. Düello kaybı bir can götürür ve sıradaki iblis gelir. Kazanırsan ödül senin: doğal 6 ile kazanmak 1,5×, iblisin iki katını atmak 2× altın. Düşen iblis elmas da bırakır; elmas inişler arası kalır ve menüdeki mağazada harcanır.",
     ),
     (
         "Tüccar",
@@ -84,6 +86,9 @@ pub enum UiIntent {
     CutRoll,
     SkipTutorial,
     Buy(u8),
+    Shop,
+    ShopBuy(u8),
+    Donate,
     Close,
     Quit,
     Market,
@@ -152,9 +157,10 @@ pub fn rebuild(
         .id();
 
     match run.phase {
-        Phase::Menu => menu(&mut commands, root, &fonts, &run.line, comfort.calm),
+        Phase::Menu => menu(&mut commands, root, &fonts, &run, comfort.calm),
         Phase::Tutorial => tutorial(&mut commands, root, &fonts, &run),
         Phase::Market => market(&mut commands, root, &fonts, &run),
+        Phase::Shop => shop(&mut commands, root, &fonts, &run),
         Phase::Dead => dead(&mut commands, root, &fonts, &run.line),
         _ => play_hud(&mut commands, root, &fonts, &run),
     }
@@ -163,7 +169,7 @@ pub fn rebuild(
 // ---------------------------------------------------------------- ekranlar
 
 /// Menü: ad sahnenin üstünde çerçevesiz durur, düğmeler altta tek sütun.
-fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, line: &str, calm: bool) {
+fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, calm: bool) {
     commands.entity(root).with_children(|parent| {
         parent
             .spawn(Node {
@@ -197,12 +203,22 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, line: &str, calm: 
                 },
             ))
             .with_children(|col| {
-                col.spawn(prose(fonts, line, ASH, true));
+                col.spawn(prose(fonts, &run.line, ASH, true));
+                col.spawn(text(
+                    fonts,
+                    format!("{} elmas, zar puanı {}", run.meta.gems, run.meta.points),
+                    T_SMALL,
+                    GEM,
+                    true,
+                ));
                 col.spawn(button(fonts, Some("Space"), "İnişe başla", UiIntent::NewGame, true));
                 col.spawn(button(fonts, Some("H"), "Nasıl oynanır", UiIntent::Help, false));
+                col.spawn(button(fonts, Some("S"), "Mağaza", UiIntent::Shop, false));
                 let calm_label = if calm { "Sakin mod: açık" } else { "Sakin mod: kapalı" };
                 col.spawn(button(fonts, Some("R"), calm_label, UiIntent::Calm, false));
+                col.spawn(button(fonts, Some("B"), "Bir kahve ısmarla", UiIntent::Donate, false));
                 col.spawn(button(fonts, Some("Q"), "Çık", UiIntent::Quit, false));
+                col.spawn(text(fonts, crate::DONATE_URL, T_SMALL - 2.0, ASH, false));
             });
     });
 }
@@ -287,7 +303,111 @@ fn market(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) 
                 for (index, item) in ITEMS.iter().enumerate() {
                     let price = pddl_rules::item_price(*item, run.stage);
                     let ok = run.gold >= price;
-                    panel.spawn(item_row(fonts, index, item.name, item.blurb, price, ok));
+                    let price_text = if ok {
+                        format!("{price} altın")
+                    } else {
+                        format!("{price} altın, yetmiyor")
+                    };
+                    panel.spawn(item_row(
+                        fonts,
+                        index,
+                        item.name,
+                        item.blurb,
+                        &price_text,
+                        ok,
+                        UiIntent::Buy(index as u8),
+                    ));
+                }
+                panel
+                    .spawn(Node { margin: UiRect::top(px(S2)), ..default() })
+                    .with_children(|row| {
+                        row.spawn(button(fonts, Some("Esc"), "Kapat", UiIntent::Close, false));
+                    });
+            });
+    });
+}
+
+/// Mağaza: elmas başlıkta bir kez; her satır bedelini ya da durumunu yazar.
+/// Zar puanı üst satır, zar tasarımları ardından. Sahip olunan tasarım
+/// "Ele al" olur, etkin olan "Etkin" diye söner.
+fn shop(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
+    commands.entity(root).with_children(|parent| {
+        parent
+            .spawn((
+                BackgroundColor(NIGHT),
+                BorderColor::all(SCAB),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: percent(10),
+                    left: percent(50),
+                    margin: UiRect::left(px(-300.0)),
+                    width: px(600.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(S2),
+                    padding: UiRect::all(px(S6)),
+                    border: UiRect::left(px(2.0)),
+                    ..default()
+                },
+            ))
+            .with_children(|panel| {
+                panel
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        margin: UiRect::bottom(px(S1)),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn(display(fonts, "Mağaza", T_HEAD, BONE));
+                        row.spawn(text(fonts, format!("{} elmas", run.meta.gems), T_BODY + 2.0, GEM, true));
+                    });
+                if !run.shop_line.is_empty() {
+                    panel.spawn(prose(fonts, &run.shop_line, ASH, false));
+                }
+                let level = run.meta.points;
+                let (blurb, price_text, ok) = if level >= POINTS_MAX {
+                    (
+                        format!("Atışına +{level}. Daha yükseği yok."),
+                        "Tamamlandı".to_string(),
+                        false,
+                    )
+                } else {
+                    let price = POINTS_PRICES[level as usize];
+                    (
+                        format!("Atışına +{}. Şimdi +{}.", level + 1, level + 1),
+                        format!("{price} elmas"),
+                        run.meta.gems >= price,
+                    )
+                };
+                panel.spawn(item_row(
+                    fonts,
+                    0,
+                    "Zar Puanı",
+                    &blurb,
+                    &price_text,
+                    ok,
+                    UiIntent::ShopBuy(0),
+                ));
+                for (index, skin) in SKINS.iter().enumerate() {
+                    let owned = run.meta.owned & (1u32 << index) != 0;
+                    let active = run.meta.active == index as u8;
+                    let (price_text, ok) = if active {
+                        ("Etkin".to_string(), false)
+                    } else if owned {
+                        ("Ele al".to_string(), true)
+                    } else {
+                        (format!("{} elmas", skin.price), run.meta.gems >= skin.price)
+                    };
+                    panel.spawn(item_row(
+                        fonts,
+                        index + 1,
+                        skin.name,
+                        skin.blurb,
+                        &price_text,
+                        ok,
+                        UiIntent::ShopBuy(index as u8 + 1),
+                    ));
                 }
                 panel
                     .spawn(Node { margin: UiRect::top(px(S2)), ..default() })
@@ -366,6 +486,7 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
             .with_children(|col| {
                 col.spawn(hearts(run.health, run.max_health));
                 col.spawn(text(fonts, format!("{} altın", run.gold), T_BODY, GOLD, true));
+                col.spawn(text(fonts, format!("{} elmas", run.meta.gems), T_SMALL, GEM, true));
                 col.spawn(text(fonts, format!("Aşama {}, iblis {} / 3", run.stage, encounter), T_SMALL, ASH, false));
                 col.spawn(rounds(run.combat.player_rounds));
             });
@@ -388,8 +509,8 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
             ))
             .with_children(|band| {
                 band.spawn(Node { width: px(160.0), ..default() }).with_children(|slot| {
-                    if let Some((player, _, _)) = &scores {
-                        score(slot, fonts, "Sen", *player, None);
+                    if let Some((player, _, player_detail, _)) = &scores {
+                        score(slot, fonts, "Sen", *player, player_detail.clone());
                     }
                 });
                 band.spawn(Node {
@@ -418,7 +539,7 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
                     ..default()
                 })
                 .with_children(|slot| {
-                    if let Some((_, enemy, detail)) = scores.clone() {
+                    if let Some((_, enemy, _, detail)) = scores.clone() {
                         score(slot, fonts, foe.name, enemy, detail);
                     }
                 });
@@ -426,13 +547,15 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
     });
 }
 
-/// (oyuncu, iblis toplamı, "doğal + bonus" açıklaması)
-fn faces(run: &RunState, foe: pddl_rules::Enemy) -> Option<(i32, i32, Option<String>)> {
+/// (oyuncu toplamı, iblis toplamı, oyuncu ayrıntısı, iblis ayrıntısı)
+/// Zar puanı ve aşama bonusu yüz oturduktan sonra eklendiği için ayrı yazar.
+fn faces(run: &RunState, foe: pddl_rules::Enemy) -> Option<(i32, i32, Option<String>, Option<String>)> {
     let player = run.combat.player_face?;
     let enemy = run.combat.enemy_face?;
     let bonus = foe.bonus_at(run.stage);
-    let detail = (bonus > 0).then(|| format!("{enemy} + {bonus}"));
-    Some((player as i32, run.combat.enemy_total, detail))
+    let enemy_detail = (bonus > 0).then(|| format!("{enemy} + {bonus}"));
+    let player_detail = (run.meta.points > 0).then(|| format!("{player} + {}", run.meta.points));
+    Some((player as i32, run.combat.enemy_total, player_detail, enemy_detail))
 }
 
 // ---------------------------------------------------------------- parçalar
@@ -576,14 +699,21 @@ fn button(fonts: &Fonts, key: Option<&str>, label: impl Into<String>, intent: Ui
     )
 }
 
-/// Tüccar satırı: tuş, ad ve tanım, sağda fiyat. Altın yetmezse söner;
-/// basılırsa tüccar neden alınamadığını yazar.
-fn item_row(fonts: &Fonts, index: usize, name: &str, blurb: &str, price: i32, ok: bool) -> impl Bundle {
+/// Satır: tuş, ad ve tanım, sağda bedel ya da durum metni. Sönük satır
+/// tepkisizdir; basılırsa kural katmanı neden alınamadığını yazar.
+fn item_row(
+    fonts: &Fonts,
+    index: usize,
+    name: &str,
+    blurb: &str,
+    price_text: &str,
+    ok: bool,
+    intent: UiIntent,
+) -> impl Bundle {
     let (name_c, price_c, fill, edge) = if ok { (BONE, GOLD, FILL, SCAB) } else { (ASH, ASH, FILL_OFF, FILL_OFF) };
-    let price_text = if ok { format!("{price} altın") } else { format!("{price} altın, yetmiyor") };
     (
         Button,
-        Click(UiIntent::Buy(index as u8)),
+        Click(intent),
         Hovered::default(),
         Node {
             flex_direction: FlexDirection::Row,

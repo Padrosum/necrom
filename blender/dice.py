@@ -268,16 +268,16 @@ def outward(ob):
     ob.data.update()
 
 
-def build_die(key, ob, numeral):
+def build_die(key, ob, numeral, mark=None):
     root = lib.empty(key)
     ob.parent = root
     scale_to_seat(ob, SEAT)
     outward(ob)
     if numeral == "pips":
-        dark = ps2.flat("pip", (0.06, 0.0, 0.0), rough=0.6)
+        dark = mark or ps2.flat("pip", (0.06, 0.0, 0.0), rough=0.6)
         faces = add_pips(root, ob, dark)
     else:
-        blood = ps2.flat("numeral", (0.45, 0.02, 0.01), emit=(1.0, 0.06, 0.02), strength=2.5)
+        blood = mark or ps2.flat("numeral", (0.45, 0.02, 0.01), emit=(1.0, 0.06, 0.02), strength=2.5)
         faces = add_numerals(root, ob, blood)
     seat = read_faces(ob)[0]["seat"]
     ps2.box_uv(ob, 9.0)
@@ -286,23 +286,50 @@ def build_die(key, ob, numeral):
     return {"file": f"models/{key}.glb", "seat": round(seat, 5), "faces": faces}
 
 
+def dice_sides(key):
+    """Anahtar yüz sayısı: "d6" ve "d6-kral" ikisi de 6."""
+    return int(key[1:].split("-")[0])
+
+
 def main():
     lib.reset()
-    bone = ps2.tmat("bone", ps2.tex_bone(21, 32, 0.25), rough=0.8)
     book = {}
-    body = cube(bone)
-    book["d6"] = build_die("d6", body, "pips")
 
+    # Kemik Zar: çatlak kemik, kurumuş kan gözcükler. Varsayılan.
+    bone = ps2.tmat("bone", ps2.tex_bone(21, 32, 0.25), rough=0.8)
+    book["d6"] = build_die("d6", cube(bone), "pips")
+
+    # Kan Zar: taze kemik, gözler hâlâ ışır.
+    lib.reset()
+    bone = ps2.tmat("bone-wet", ps2.tex_bone(23, 32, 0.4), rough=0.75)
+    wet = ps2.flat("pips-wet", (0.45, 0.02, 0.01), emit=(1.0, 0.06, 0.02), strength=3.0)
+    book["d6-kan"] = build_die("d6-kan", cube(bone), "pips", mark=wet)
+
+    # Obsidyen Zar: siyah cam gövde, altın rakamlar.
+    lib.reset()
+    obsidian = ps2.tmat("obsidian", ps2.tex_metal(24, (0.05, 0.045, 0.06), 32, 0.15), rough=0.3, metal=0.5)
+    gold = ps2.flat("numeral-gold", (0.55, 0.42, 0.12), emit=(1.0, 0.75, 0.28), strength=2.5)
+    book["d6-obsidyen"] = build_die("d6-obsidyen", cube(obsidian), "numeral", mark=gold)
+
+    # Yeşim Zar: soğuk yeşil taş, köşeleri el yapımı yamuk.
+    lib.reset()
+    jade = ps2.tmat("jade", ps2.tex_stone(25, tint=(0.09, 0.28, 0.19), size=32), rough=0.45)
+    body = cube(jade)
+    ps2.jitter(body, 0.02, seed=7)
+    dark_jade = ps2.flat("pips-jade", (0.02, 0.10, 0.07), rough=0.5)
+    book["d6-jade"] = build_die("d6-jade", body, "pips", mark=dark_jade)
+
+    # Kral Zarı: altın gövde, kan rakamları. İblislerin altın korkusu.
+    lib.reset()
+    royal = ps2.tmat("gold", ps2.tex_metal(26, (0.55, 0.42, 0.16), 32, 0.08), rough=0.35, metal=0.8)
+    blood = ps2.flat("numeral-blood", (0.45, 0.02, 0.01), emit=(1.0, 0.06, 0.02), strength=2.5)
+    book["d6-kral"] = build_die("d6-kral", cube(royal), "numeral", mark=blood)
+
+    # İblis zarları: paslı kara demir, kan kırmızısı rakamlar.
     lib.reset()
     obsidian = ps2.tmat("iron", ps2.tex_metal(22, (0.07, 0.065, 0.07), 32, 0.45), rough=0.6, metal=0.4)
-    pending = []
     verts, faces = octahedron()
-    pending.append(("d8", poly("d8-body", verts, faces, obsidian)))
-    # reset would drop the object. Build one at a time.
-    built = []
-    built.append(pending[0])
-    for key, ob in built:
-        book[key] = build_die(key, ob, "numeral")
+    book["d8"] = build_die("d8", poly("d8-body", verts, faces, obsidian), "numeral")
 
     for key, maker in (("d10", d10_mesh), ("d12", dodecahedron)):
         lib.reset()
@@ -311,14 +338,13 @@ def main():
         ob = poly(f"{key}-body", verts, faces, obsidian)
         book[key] = build_die(key, ob, "numeral")
 
-    # d6 was exported before the later resets, file remains on disk.
     path = os.path.join(lib.ASSETS, "dice.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"dice": book}, f, indent=2)
         f.write("\n")
     for key, die in book.items():
         print(key, "faces", len(die["faces"]), "seat", die["seat"])
-        if len(die["faces"]) != int(key[1:]):
+        if len(die["faces"]) != dice_sides(key):
             raise SystemExit(f"{key} yüz sayısı yanlış")
 
 

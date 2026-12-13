@@ -97,6 +97,7 @@ impl Default for Motion {
 pub(crate) struct Cast {
     demon: EnemyId,
     enemy_key: String,
+    player_key: String,
 }
 
 #[derive(Component)]
@@ -122,8 +123,8 @@ pub fn load_table(assets: &Path) -> Table {
     let scene: SceneFile = read_json(assets, "scene.json");
     let mut dice = HashMap::new();
     for (key, die) in dice_file.dice {
-        let expect: usize = key
-            .trim_start_matches('d')
+        let digits = key.trim_start_matches('d').split('-').next().unwrap_or("");
+        let expect: usize = digits
             .parse()
             .unwrap_or_else(|_| panic!("{key} bir zar anahtarı değil"));
         if die.faces.len() != expect {
@@ -186,7 +187,23 @@ fn quat_of(q: [f32; 4]) -> Quat {
     Quat::from_xyzw(q[0], q[1], q[2], q[3])
 }
 
-pub fn spawn_world(mut commands: Commands, assets: Res<AssetServer>, table: Res<Table>, canvas: Res<Canvas>) {
+/// Sahip olunan ve tabloda bulunan tasarım; yoksa Kemik Zar.
+pub(crate) fn player_key(table: &Table, run: &RunState) -> String {
+    let key = run.meta.active_skin();
+    if table.dice.contains_key(key) {
+        key.to_string()
+    } else {
+        "d6".to_string()
+    }
+}
+
+pub fn spawn_world(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    table: Res<Table>,
+    run: Res<RunState>,
+    canvas: Res<Canvas>,
+) {
     let altar = assets.load(GltfAssetLabel::Scene(0).from_asset("models/altar.glb"));
     commands.spawn(WorldAssetRoot(altar.clone()));
     commands.insert_resource(AltarMesh(altar));
@@ -242,12 +259,14 @@ pub fn spawn_world(mut commands: Commands, assets: Res<AssetServer>, table: Res<
         ));
     }
 
-    spawn_die(&mut commands, &assets, &table, "d6", table.player_die, PlayerDie);
+    let key = player_key(&table, &run);
+    spawn_die(&mut commands, &assets, &table, &key, table.player_die, PlayerDie);
     spawn_die(&mut commands, &assets, &table, "d6", table.enemy_die, EnemyDie);
     spawn_demon(&mut commands, &assets, &table, EnemyId::Imp);
     commands.insert_resource(Cast {
         demon: EnemyId::Imp,
         enemy_key: "d6".into(),
+        player_key: key,
     });
 }
 
@@ -264,6 +283,7 @@ pub fn sync_cast(
     let demon_id = shown_demon(&run);
     let foe = pddl_rules::enemy(demon_id);
     let enemy_key = format!("d{}", foe.sides);
+    let player_key = player_key(&table, &run);
 
     if cast.demon != demon_id {
         for entity in &demons {
@@ -286,12 +306,26 @@ pub fn sync_cast(
         );
         cast.enemy_key = enemy_key;
     }
+    if cast.player_key != player_key {
+        for entity in &player_dice {
+            commands.entity(entity).despawn();
+        }
+        spawn_die(
+            &mut commands,
+            &assets,
+            &table,
+            &player_key,
+            table.player_die,
+            PlayerDie,
+        );
+        cast.player_key = player_key.clone();
+    }
     if player_dice.is_empty() {
         spawn_die(
             &mut commands,
             &assets,
             &table,
-            "d6",
+            &player_key,
             table.player_die,
             PlayerDie,
         );
@@ -300,7 +334,7 @@ pub fn sync_cast(
 
 fn shown_demon(run: &RunState) -> EnemyId {
     match run.phase {
-        Phase::Menu | Phase::Tutorial => EnemyId::Imp,
+        Phase::Menu | Phase::Tutorial | Phase::Shop => EnemyId::Imp,
         _ => run.foe().id,
     }
 }
@@ -366,7 +400,7 @@ pub fn dice_motion(
             .map(|t| t.rotation)
             .unwrap_or(Quat::IDENTITY);
         let foe = run.foe();
-        motion.to_player = face_quat(&table, "d6", run.combat.player_face.unwrap_or(1));
+        motion.to_player = face_quat(&table, &player_key(&table, &run), run.combat.player_face.unwrap_or(1));
         motion.to_enemy = face_quat(
             &table,
             &format!("d{}", foe.sides),
@@ -391,7 +425,7 @@ pub fn dice_motion(
     let settle = smooth(u);
     let player_pose = tumble(
         &table,
-        "d6",
+        &player_key(&table, &run),
         table.player_die,
         motion.from_player,
         motion.to_player,
@@ -459,9 +493,13 @@ pub fn rest_faces(
     if motion.playing || run.combat.player_face.is_some() {
         return;
     }
-    let face = table.dice["d6"].faces[0];
+    let player_face = table.dice
+        .get(&player_key(&table, &run))
+        .and_then(|die| die.faces.first())
+        .copied()
+        .unwrap_or(Quat::IDENTITY);
     for mut transform in &mut player {
-        transform.rotation = face;
+        transform.rotation = player_face;
     }
     let foe = shown_demon(&run);
     let key = format!("d{}", pddl_rules::enemy(foe).sides);

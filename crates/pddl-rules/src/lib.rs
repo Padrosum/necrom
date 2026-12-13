@@ -14,6 +14,10 @@ pub const STARTING_HEALTH: u8 = 3;
 pub const MAX_HEALTH_CAP: u8 = 6;
 pub const PLAYER_SIDES: u32 = 6;
 pub const TUTORIAL_STEPS: u8 = 5;
+/// Zar puanı seviyesi: her seviye atış toplamına +1 ekler.
+pub const POINTS_MAX: u8 = 3;
+/// Zar puanı seviye fiyatları: mevcut seviye indeksine göre bir sonrakinin bedeli.
+pub const POINTS_PRICES: [i32; POINTS_MAX as usize] = [40, 120, 300];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EnemyId {
@@ -56,6 +60,8 @@ pub struct Enemy {
     pub sides: u32,
     pub bonus: i32,
     pub bounty: i32,
+    /// Yenildiğinde düşen elmas: ana menü mağazasının kalıcı parası.
+    pub gems: i32,
 }
 
 impl Enemy {
@@ -81,6 +87,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 6,
         bonus: 0,
         bounty: 100,
+        gems: 1,
     },
     Enemy {
         id: EnemyId::Shade,
@@ -89,6 +96,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 6,
         bonus: 1,
         bounty: 150,
+        gems: 2,
     },
     Enemy {
         id: EnemyId::Wraith,
@@ -97,6 +105,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 8,
         bonus: 0,
         bounty: 200,
+        gems: 2,
     },
     Enemy {
         id: EnemyId::Hellhound,
@@ -105,6 +114,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 8,
         bonus: 1,
         bounty: 250,
+        gems: 3,
     },
     Enemy {
         id: EnemyId::Demon,
@@ -113,6 +123,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 10,
         bonus: 1,
         bounty: 350,
+        gems: 4,
     },
     Enemy {
         id: EnemyId::Archdemon,
@@ -121,6 +132,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 12,
         bonus: 2,
         bounty: 500,
+        gems: 5,
     },
     Enemy {
         id: EnemyId::Witch,
@@ -129,6 +141,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 6,
         bonus: 1,
         bounty: 160,
+        gems: 2,
     },
     Enemy {
         id: EnemyId::Ghoul,
@@ -137,6 +150,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 8,
         bonus: 0,
         bounty: 210,
+        gems: 2,
     },
     Enemy {
         id: EnemyId::Albasti,
@@ -145,6 +159,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 8,
         bonus: 1,
         bounty: 260,
+        gems: 3,
     },
     Enemy {
         id: EnemyId::Karakoncolos,
@@ -153,6 +168,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 10,
         bonus: 0,
         bounty: 300,
+        gems: 3,
     },
     Enemy {
         id: EnemyId::BlindNun,
@@ -161,6 +177,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 10,
         bonus: 2,
         bounty: 380,
+        gems: 4,
     },
     Enemy {
         id: EnemyId::SpiderMother,
@@ -169,6 +186,7 @@ const ENEMIES: [Enemy; 12] = [
         sides: 12,
         bonus: 1,
         bounty: 430,
+        gems: 4,
     },
 ];
 
@@ -255,6 +273,78 @@ pub fn item_price(item: Item, stage: u32) -> i32 {
     (item.base_price * factor + 50) / 100
 }
 
+/// Zar tasarımları: yalnız görünüm, kurallara dokunmaz. 0. sıradaki Kemik
+/// daima sahiptir ve oyuncunun d6'sı bu anahtarlarla çizilir.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Skin {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub blurb: &'static str,
+    pub price: i32,
+}
+
+pub const SKINS: [Skin; 5] = [
+    Skin {
+        key: "d6",
+        name: "Kemik Zar",
+        blurb: "Sunaktan kopan eski alışkanlık.",
+        price: 0,
+    },
+    Skin {
+        key: "d6-kan",
+        name: "Kan Zar",
+        blurb: "Gözleri kurumamış gibi ışır.",
+        price: 80,
+    },
+    Skin {
+        key: "d6-obsidyen",
+        name: "Obsidyen Zar",
+        blurb: "Cehennem camından dövülmüş.",
+        price: 200,
+    },
+    Skin {
+        key: "d6-jade",
+        name: "Yeşim Zar",
+        blurb: "Zemheride bile sıcak durur.",
+        price: 350,
+    },
+    Skin {
+        key: "d6-kral",
+        name: "Kral Zarı",
+        blurb: "İblislerin altın korkusu.",
+        price: 550,
+    },
+];
+
+/// İnişler arası kalıcı ilerleme: elmas, zar puanı, sahip olunan ve ele
+/// alınan zar tasarımı. `owned` SKINS bit maskesi, `active` SKINS indeksi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Meta {
+    pub gems: i32,
+    pub points: u8,
+    pub owned: u32,
+    pub active: u8,
+}
+
+impl Meta {
+    /// Kemik zar daima sahip olunan tek tasarım.
+    pub fn starter() -> Self {
+        Self {
+            gems: 0,
+            points: 0,
+            owned: 1,
+            active: 0,
+        }
+    }
+
+    pub fn active_skin(&self) -> &'static str {
+        SKINS
+            .get(self.active as usize)
+            .map(|s| s.key)
+            .unwrap_or(SKINS[0].key)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Payout {
     pub base: i32,
@@ -311,6 +401,7 @@ pub enum Phase {
     Landed,
     StageCleared,
     Market,
+    Shop,
     Dead,
 }
 
@@ -374,11 +465,15 @@ pub struct Run {
     pub combat: Combat,
     pub line: String,
     pub market_line: String,
+    pub shop_line: String,
     pub tutorial_step: u8,
     tutorial_to_menu: bool,
     market_return: Phase,
     pub after_roll: AfterRoll,
     pub revision: u64,
+    /// Elmas, zar puanı ve zar tasarımı değişince artar; kayıt bunu izler.
+    pub meta_revision: u64,
+    pub meta: Meta,
     rng: Pcg32,
 }
 
@@ -394,11 +489,14 @@ impl Run {
             combat: Combat::fresh(),
             line: "Lanetli sunağa hoş geldin.".into(),
             market_line: String::new(),
+            shop_line: String::new(),
             tutorial_step: 0,
             tutorial_to_menu: false,
             market_return: Phase::Menu,
             after_roll: AfterRoll::None,
             revision: 1,
+            meta_revision: 1,
+            meta: Meta::starter(),
             rng: Pcg32::new(seed),
         }
     }
@@ -412,7 +510,7 @@ impl Run {
     pub fn in_descent(&self) -> bool {
         !matches!(
             self.phase,
-            Phase::Menu | Phase::Tutorial | Phase::Dead
+            Phase::Menu | Phase::Tutorial | Phase::Shop | Phase::Dead
         )
     }
 
@@ -498,7 +596,7 @@ impl Run {
             Phase::Landed => self.acknowledge_roll(),
             Phase::StageCleared => self.advance_stage(),
             Phase::Dead => self.to_menu(),
-            Phase::Rolling | Phase::Market => {}
+            Phase::Rolling | Phase::Market | Phase::Shop => {}
         }
     }
 
@@ -520,7 +618,7 @@ impl Run {
         let player_face = player_face.clamp(1, PLAYER_SIDES);
         let enemy_face = enemy_face.clamp(1, foe.sides);
         let bonus = foe.bonus_at(self.stage);
-        let player_total = player_face as i32;
+        let player_total = player_face as i32 + self.meta.points as i32;
         let enemy_total = enemy_face as i32 + bonus;
         let outcome = if player_total > enemy_total {
             Outcome::Player
@@ -576,10 +674,12 @@ impl Run {
                     enemy_total,
                 );
                 self.gold += payout.total;
+                self.meta.gems += foe.gems;
+                self.meta_revision += 1;
                 self.after_roll = AfterRoll::Victory;
                 self.line = format!(
-                    "{} düştü. +{} altın ({}).",
-                    foe.name, payout.total, payout.reason
+                    "{} düştü. +{} altın, +{} elmas ({}).",
+                    foe.name, payout.total, foe.gems, payout.reason
                 );
                 self.phase = Phase::Landed;
             }
@@ -725,6 +825,84 @@ impl Run {
             }
         }
         self.market_line = format!("{} alındı. −{price} altın.", item.name);
+        self.touch();
+    }
+
+    pub fn open_shop(&mut self) {
+        if self.phase != Phase::Menu {
+            return;
+        }
+        self.shop_line = "Elmasını harca. Karanlıkta kalıcı şeyler.".into();
+        self.phase = Phase::Shop;
+        self.touch();
+    }
+
+    pub fn close_shop(&mut self) {
+        if self.phase != Phase::Shop {
+            return;
+        }
+        self.phase = Phase::Menu;
+        self.line = "Lanetli sunağa hoş geldin.".into();
+        self.touch();
+    }
+
+    /// Mağaza satırı: 0 zar puanı, 1'den itibaren zar tasarımları.
+    pub fn buy_shop(&mut self, index: usize) {
+        if self.phase != Phase::Shop {
+            return;
+        }
+        if index == 0 {
+            self.buy_points();
+        } else {
+            self.buy_skin(index - 1);
+        }
+    }
+
+    fn buy_points(&mut self) {
+        if self.meta.points >= POINTS_MAX {
+            self.shop_line = format!("Zar puanı {}. seviyede tamam.", self.meta.points);
+            self.touch();
+            return;
+        }
+        let price = POINTS_PRICES[self.meta.points as usize];
+        if self.meta.gems < price {
+            self.shop_line = format!("Elmas yetmiyor. {price} gerek.");
+            self.touch();
+            return;
+        }
+        self.meta.gems -= price;
+        self.meta.points += 1;
+        self.meta_revision += 1;
+        self.shop_line = format!(
+            "Zar puanı {}. seviye. Atışına +{} eklendi. −{price} elmas.",
+            self.meta.points, self.meta.points
+        );
+        self.touch();
+    }
+
+    fn buy_skin(&mut self, index: usize) {
+        let Some(skin) = SKINS.get(index) else {
+            return;
+        };
+        let bit = 1u32 << index;
+        if self.meta.owned & bit == 0 {
+            if self.meta.gems < skin.price {
+                self.shop_line = format!("Elmas yetmiyor. {} gerek.", skin.price);
+                self.touch();
+                return;
+            }
+            self.meta.gems -= skin.price;
+            self.meta.owned |= bit;
+            self.meta.active = index as u8;
+            self.meta_revision += 1;
+            self.shop_line = format!("{} alındı, ele alındı. −{} elmas.", skin.name, skin.price);
+        } else if self.meta.active != index as u8 {
+            self.meta.active = index as u8;
+            self.meta_revision += 1;
+            self.shop_line = format!("{} ele alındı.", skin.name);
+        } else {
+            self.shop_line = format!("{} zaten elinde.", skin.name);
+        }
         self.touch();
     }
 }
@@ -962,5 +1140,128 @@ mod tests {
         }
         assert!(seen[1..=6].iter().all(|n| *n > 700));
         assert_eq!(Pcg32::new(7).face(12), Pcg32::new(7).face(12));
+    }
+
+    #[test]
+    fn gems_flow_from_defeated_foes_and_survive_the_menu() {
+        let mut run = Run::new(1);
+        run.begin_descent();
+        // Raunt kazancı elmas vermez; elmas düello sonunda düşer.
+        run.apply_roll(6, 1);
+        run.reveal();
+        assert_eq!(run.meta.gems, 0);
+        run.acknowledge_roll();
+        run.apply_roll(6, 2);
+        run.reveal();
+        assert_eq!(run.meta.gems, 1);
+        assert!(run.line.contains("+1 elmas"));
+        run.acknowledge_roll();
+        // Gölge İblis iki rauntla yenilir: 2 elmas.
+        run.apply_roll(6, 1);
+        run.reveal();
+        run.acknowledge_roll();
+        run.apply_roll(6, 2);
+        run.reveal();
+        run.acknowledge_roll();
+        assert_eq!(run.meta.gems, 3);
+        // Kayıp elmas getirmez; canı bitiren kayıp inişi bitirir.
+        run.health = 1;
+        run.apply_roll(1, 6);
+        run.reveal();
+        run.acknowledge_roll();
+        run.apply_roll(1, 6);
+        run.reveal();
+        assert_eq!(run.phase, Phase::Dead);
+        assert_eq!(run.meta.gems, 3);
+        run.to_menu();
+        assert_eq!(run.meta.gems, 3);
+        // Yeni iniş kalıcı paraya dokunmaz.
+        run.new_game();
+        run.skip_tutorial();
+        assert_eq!(run.meta.gems, 3);
+        assert_eq!(run.gold, 0);
+    }
+
+    #[test]
+    fn every_enemy_pays_a_gem_bounty() {
+        for id in EnemyId::ALL {
+            let foe = enemy(id);
+            assert!((1..=5).contains(&foe.gems), "{id:?} elmas ödülü makul değil");
+        }
+        let order: Vec<i32> = EnemyId::ALL.iter().map(|id| enemy(*id).gems).collect();
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        assert_eq!(order, sorted, "elmas ödülü aşama sırasıyla artmalı");
+    }
+
+    #[test]
+    fn points_bonus_is_added_after_the_face() {
+        let mut run = Run::new(1);
+        run.meta.points = 2;
+        run.begin_descent();
+        run.apply_roll(3, 4);
+        assert_eq!(run.combat.player_total, 5);
+        assert_eq!(run.combat.enemy_total, 4);
+        assert_eq!(run.combat.outcome, Some(Outcome::Player));
+    }
+
+    #[test]
+    fn shop_sells_points_then_skins() {
+        let mut run = Run::new(1);
+        run.meta.gems = 1000;
+        run.open_shop();
+        // Zar puanı üç seviye: 40, 120, 300.
+        run.buy_shop(0);
+        assert_eq!(run.meta.points, 1);
+        assert_eq!(run.meta.gems, 960);
+        run.buy_shop(0);
+        run.buy_shop(0);
+        assert_eq!(run.meta.points, 3);
+        assert_eq!(run.meta.gems, 540);
+        run.buy_shop(0);
+        assert!(run.shop_line.contains("tamam"));
+        assert_eq!(run.meta.gems, 540);
+        // Kan Zar 80 elmas; alınınca ele alınır.
+        run.buy_shop(2);
+        assert_eq!(run.meta.gems, 460);
+        assert_eq!(run.meta.active_skin(), "d6-kan");
+        // Sahip olunan satır yeniden ele alma olur, para harcamaz.
+        run.buy_shop(1);
+        assert_eq!(run.meta.gems, 460);
+        assert_eq!(run.meta.active_skin(), "d6");
+        // Pahalı satır parayı yanmaz.
+        run.meta.gems = 10;
+        run.buy_shop(3);
+        assert_eq!(run.meta.gems, 10);
+        assert!(run.shop_line.contains("yetmiyor"));
+        // Mağaza yalnız menüden açılır, kapanışı menüye döner.
+        run.close_shop();
+        assert_eq!(run.phase, Phase::Menu);
+        run.buy_shop(0);
+        assert_eq!(run.meta.points, 3);
+    }
+
+    #[test]
+    fn shop_ignores_outside_the_counter() {
+        let mut run = Run::new(1);
+        run.open_shop();
+        run.close_shop();
+        run.buy_shop(0);
+        assert_eq!(run.meta.points, 0);
+        run.open_shop();
+        // İblis düellosu mağazayı açmaz.
+        run.phase = Phase::AwaitRoll;
+        let revision = run.revision;
+        run.open_shop();
+        assert_eq!(run.phase, Phase::AwaitRoll);
+        assert_eq!(run.revision, revision);
+    }
+
+    #[test]
+    fn starter_meta_keeps_the_bone_die() {
+        let meta = Meta::starter();
+        assert_eq!(meta.active_skin(), "d6");
+        assert!(meta.owned & 1 == 1);
+        assert_eq!(SKINS[0].price, 0);
     }
 }
