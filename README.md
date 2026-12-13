@@ -79,8 +79,16 @@ Geliştirme derlemesi `cargo run -p pddl`. Kurallar, pencere açmadan `cargo tes
 
 ## Tuşlar
 
-Dokunmatikte ekrandaki düğmeler aynı işi görür. Klavyede Space veya Enter asıl eylemdir: menüde iniş, eğitimde sonraki sayfa, atış, oturmuş sonucu kabul, aşama sonu, ölümden sonra menü. Zar dönerken Space dönüşü keser ve sonucu hemen yazar. M tüccar. Esc tüccarı kapatır veya eğitimi atlar. Tüccarda 1, 2, 3 satın alır. Menüde H eğitimi, R sakin modu açar, Q çıkar.
+Dokunmatikte ekrandaki düğmeler aynı işi görür. Klavyede Space veya Enter asıl eylemdir: menüde iniş, eğitimde sonraki sayfa, atış, oturmuş sonucu kabul, aşama sonu, ölümden sonra menü. Zar dönerken Space dönüşü keser ve sonucu hemen yazar. M tüccar. Esc tüccarı, mağazayı kapatır veya eğitimi atlar. Tüccarda 1, 2, 3 satın alır. Menüde S mağazayı, H eğitimi, R sakin modu açar, B bir kahve ısmarlar, Q çıkar.
+
+## Elmas ve mağaza
+
+Yenilen her iblis elmas bırakır: Küçük İmp 1, Gölge İblis ve Cadı 2, Hortlak ve Gulyabani 2, Cehennem Tazısı, Albastı ve Karakoncolos 3, İblis ve Kör Rahibe 4, Örümcek Ana 4, Başiblis 5. Elmas inişler arası kalır ve ana menüdeki mağazada harcanır: zar puanı her seviye atışına +1 ekler (en çok 3), zar tasarımları görünüğü değiştirir. Kayıt `~/.local/share/pddl/kayit.json` dosyasında durur; `PDDL_SAVE` ile yol değiştirilir.
 
 ## Lisans
 
 Oyun kodu GPL-3.0-or-later. Noto Sans, `assets/fonts/OFL.txt` altındaki SIL Open Font License 1.1 ile gelir. Sesler bu depoda üretilir; üçüncü parti örnek kullanılmaz.
+
+## Destek ol
+
+**Geliştiriciye destek ol:** [buymeacoffee.com/padrosum](https://buymeacoffee.com/padrosum)

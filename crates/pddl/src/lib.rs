@@ -18,6 +18,7 @@
 mod horror;
 mod hud;
 mod ps2;
+mod save;
 mod sound;
 mod view;
 
@@ -33,6 +34,9 @@ use pddl_rules::{Phase, Run};
 
 use hud::UiIntent;
 use view::Motion;
+
+/// Ana menüdeki bağış adresi. Menü düğmesi bunu masaüstünde tarayıcıda açar.
+pub const DONATE_URL: &str = "https://buymeacoffee.com/padrosum";
 
 #[derive(Resource, Deref, DerefMut)]
 pub struct RunState(pub Run);
@@ -58,6 +62,10 @@ pub fn run() {
     let muted = shot_path.is_some() || std::env::var("PDDL_MUTE").ok().as_deref() == Some("1");
     let shot_mode = shot_path.is_some();
 
+    let mut run = Run::new(seed());
+    if let Some(kayit) = save::load() {
+        run.meta = kayit.into_meta();
+    }
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -100,8 +108,9 @@ pub fn run() {
             ..default()
         })
         .insert_resource(table)
-        .insert_resource(RunState(Run::new(seed())))
+        .insert_resource(RunState(run))
         .insert_resource(Motion::default())
+        .insert_resource(save::Saver::default())
         .insert_resource(Shot {
             path: shot_path,
             rolled: false,
@@ -117,6 +126,7 @@ pub fn run() {
                 autopilot,
                 apply_input,
                 view::dice_motion,
+                save::persist_system,
                 view::sync_cast,
                 view::rest_faces,
                 hud::rebuild,
@@ -166,6 +176,29 @@ fn seed() -> u64 {
         .unwrap_or(1)
 }
 
+/// Bağış ve diğer adresleri masaüstünde tarayıcıda açar. Android'de sessiz
+/// kalır; menü adresi metin olarak gösterir.
+fn open_url(url: &str) {
+    #[cfg(target_os = "android")]
+    {
+        let _ = url;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        #[cfg(target_os = "windows")]
+        let result = std::process::Command::new("cmd")
+            .args(["/c", "start", "", url])
+            .spawn();
+        #[cfg(target_os = "macos")]
+        let result = std::process::Command::new("open").arg(url).spawn();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let result = std::process::Command::new("xdg-open").arg(url).spawn();
+        if let Err(err) = result {
+            warn!("PDDL: adres açılamadı: {err}");
+        }
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 fn resolve_assets_path() -> String {
     let exe_assets = std::env::current_exe()
@@ -189,6 +222,10 @@ fn resolve_assets_path() -> String {
         .into_owned()
 }
 
+pub fn persist_system(run: Res<RunState>, mut saver: ResMut<save::Saver>) {
+    save::persist(&run, &mut saver);
+}
+
 fn autopilot(mut run: ResMut<RunState>, mut shot: ResMut<Shot>) {
     if shot.path.is_none() {
         return;
@@ -197,6 +234,12 @@ fn autopilot(mut run: ResMut<RunState>, mut shot: ResMut<Shot>) {
     let scene = std::env::var("PDDL_SHOT_SCENE").unwrap_or_default();
     match scene.as_str() {
         "menu" => return,
+        "shop" => {
+            if run.phase == Phase::Menu {
+                run.open_shop();
+            }
+            return;
+        }
         "tutorial" => {
             if run.phase == Phase::Menu {
                 run.new_game();
@@ -258,6 +301,29 @@ fn apply_input(
         if keys.just_pressed(KeyCode::KeyR) {
             queued.push(UiIntent::Calm);
         }
+        if keys.just_pressed(KeyCode::KeyS) {
+            queued.push(UiIntent::Shop);
+        }
+        if keys.just_pressed(KeyCode::KeyB) {
+            queued.push(UiIntent::Donate);
+        }
+    }
+    if run.phase == Phase::Shop {
+        if keys.just_pressed(KeyCode::Digit1) {
+            queued.push(UiIntent::ShopBuy(0));
+        }
+        if keys.just_pressed(KeyCode::Digit2) {
+            queued.push(UiIntent::ShopBuy(1));
+        }
+        if keys.just_pressed(KeyCode::Digit3) {
+            queued.push(UiIntent::ShopBuy(2));
+        }
+        if keys.just_pressed(KeyCode::Digit4) {
+            queued.push(UiIntent::ShopBuy(3));
+        }
+        if keys.just_pressed(KeyCode::Digit5) {
+            queued.push(UiIntent::ShopBuy(4));
+        }
     }
     if run.phase == Phase::Market {
         if keys.just_pressed(KeyCode::Digit1) {
@@ -285,8 +351,12 @@ fn apply_input(
             UiIntent::CutRoll => motion.skip = true,
             UiIntent::SkipTutorial => run.skip_tutorial(),
             UiIntent::Buy(index) => run.buy(index as usize),
+            UiIntent::Shop => run.open_shop(),
+            UiIntent::ShopBuy(index) => run.buy_shop(index as usize),
+            UiIntent::Donate => open_url(DONATE_URL),
             UiIntent::Close => match run.phase {
                 Phase::Market => run.close_market(),
+                Phase::Shop => run.close_shop(),
                 Phase::Tutorial => run.skip_tutorial(),
                 _ => {}
             },

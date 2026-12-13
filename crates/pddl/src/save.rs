@@ -1,0 +1,153 @@
+//! Elmas, zar puanı ve zar tasarımları inişler arası kalır: küçük bir JSON,
+//! kullanıcının veri dizininde. Bozuk ya da eksik kayıt sessizce baştan başlar;
+//! oyun asla kayıt yüzünden açılmaz.
+//!
+//! Android'de cdylib içinden yazılabilir dizin yok: kayıt şimdilik masaüstünde.
+//! (Bilgi menüde de görünür; ileride JNI ile eklenebilir.)
+
+use std::path::PathBuf;
+
+use bevy::prelude::{Resource, Res, ResMut};
+use serde::{Deserialize, Serialize};
+
+use pddl_rules::{Meta, SKINS};
+
+/// Kayıt izleyici: meta_revision değişince diske yazar.
+#[derive(Resource, Default)]
+pub struct Saver {
+    last: Option<u64>,
+}
+
+pub fn persist(run: &pddl_rules::Run, saver: &mut Saver) {
+    if saver.last == Some(run.meta_revision) {
+        return;
+    }
+    store(&Kayit::of(&run.meta));
+    saver.last = Some(run.meta_revision);
+}
+
+/// Sahiplik SKINS bit maskesinden anahtar listesine çevrilir; şema ileride
+/// değişirse eski kayıt anahtar bilinmeyenlerine sadakatle yoksayar.
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Kayit {
+    pub elmas: i32,
+    pub puan: u8,
+    pub sahip: Vec<String>,
+    pub etkin: String,
+}
+
+impl Kayit {
+    pub fn of(meta: &Meta) -> Self {
+        Self {
+            elmas: meta.gems,
+            puan: meta.points,
+            sahip: SKINS
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| meta.owned & (1u32 << i) != 0)
+                .map(|(_, s)| s.key.to_string())
+                .collect(),
+            etkin: meta.active_skin().to_string(),
+        }
+    }
+
+    pub fn into_meta(self) -> Meta {
+        let mut meta = Meta::starter();
+        meta.gems = self.elmas.max(0);
+        meta.points = self.puan.min(pddl_rules::POINTS_MAX);
+        for key in &self.sahip {
+            if let Some(index) = SKINS.iter().position(|s| s.key == key) {
+                meta.owned |= 1u32 << index;
+            }
+        }
+        if let Some(index) = SKINS.iter().position(|s| s.key == self.etkin)
+            && meta.owned & (1u32 << index) != 0
+        {
+            meta.active = index as u8;
+        }
+        meta
+    }
+}
+
+/// Bevy sistemi: meta_revision değişince kaydı yazar.
+pub fn persist_system(run: Res<crate::RunState>, mut saver: ResMut<Saver>) {
+    persist(&run, &mut saver);
+}
+
+#[cfg(target_os = "android")]
+pub fn load() -> Option<Kayit> {
+    None
+}
+
+#[cfg(target_os = "android")]
+pub fn store(_: &Kayit) {}
+
+#[cfg(not(target_os = "android"))]
+pub fn load() -> Option<Kayit> {
+    let text = std::fs::read_to_string(path()?).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn store(kayit: &Kayit) {
+    let Some(dir) = path().and_then(|p| p.parent().map(PathBuf::from)) else {
+        return;
+    };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let text = match serde_json::to_string_pretty(kayit) {
+        Ok(text) => text,
+        Err(_) => return,
+    };
+    let _ = std::fs::write(dir.join("kayit.json"), text);
+}
+
+#[cfg(not(target_os = "android"))]
+fn path() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("PDDL_SAVE")
+        && !path.is_empty()
+    {
+        return Some(PathBuf::from(path));
+    }
+    if let Ok(dir) = std::env::var("XDG_DATA_HOME")
+        && !dir.is_empty()
+    {
+        return Some(PathBuf::from(dir).join("pddl").join("kayit.json"));
+    }
+    let home = std::env::var("HOME").ok()?;
+    Some(PathBuf::from(home).join(".local/share/pddl/kayit.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meta_round_trips_through_the_record() {
+        let mut meta = Meta::starter();
+        meta.gems = 317;
+        meta.points = 2;
+        meta.owned |= 1u32 << 1 | 1u32 << 3;
+        meta.active = 3;
+        let round = Kayit::of(&meta).into_meta();
+        assert_eq!(round, meta);
+    }
+
+    #[test]
+    fn broken_records_do_not_trust_themselves() {
+        let mut meta = Meta::starter();
+        meta.owned |= 1u32 << 2;
+        meta.active = 2;
+        let mut kayit = Kayit::of(&meta);
+        // Sahip olunmayan tasarım ele alınamaz.
+        kayit.etkin = "d6-kral".into();
+        assert_eq!(kayit.clone().into_meta().active_skin(), "d6");
+        // Bilinmeyen anahtarlar sessizce düşer.
+        kayit.sahip.push("d6-hayalet".into());
+        assert_eq!(kayit.clone().into_meta().owned, Meta::starter().owned | 4);
+        // Negatif elmas kaydı sıfıra oturur.
+        kayit.elmas = -5;
+        assert_eq!(kayit.into_meta().gems, 0);
+    }
+}
