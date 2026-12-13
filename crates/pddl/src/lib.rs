@@ -137,7 +137,13 @@ pub fn run() {
         )
         .add_systems(
             Update,
-            (view::bob, hud::paint_buttons, fit_ui, jump_to_stage),
+            (
+                view::bob,
+                hud::paint_buttons,
+                hud::sync_scare_visibility,
+                fit_ui,
+                jump_to_stage,
+            ),
         )
         .run();
 }
@@ -226,16 +232,17 @@ pub fn persist_system(run: Res<RunState>, mut saver: ResMut<save::Saver>) {
     save::persist(&run, &mut saver);
 }
 
-fn autopilot(mut run: ResMut<RunState>, mut shot: ResMut<Shot>) {
+fn autopilot(mut run: ResMut<RunState>, mut dread: ResMut<horror::Dread>, mut shot: ResMut<Shot>) {
     if shot.path.is_none() {
         return;
     }
-    // PDDL_SHOT_SCENE: menu, tutorial, market; boş ise oyun
+    // PDDL_SHOT_SCENE: menu, tutorial, shop, market, scare, dead; boş ise oyun
     let scene = std::env::var("PDDL_SHOT_SCENE").unwrap_or_default();
     match scene.as_str() {
         "menu" => return,
         "shop" => {
             if run.phase == Phase::Menu {
+                run.meta.gems = run.meta.gems.max(120);
                 run.open_shop();
             }
             return;
@@ -243,6 +250,51 @@ fn autopilot(mut run: ResMut<RunState>, mut shot: ResMut<Shot>) {
         "tutorial" => {
             if run.phase == Phase::Menu {
                 run.new_game();
+            }
+            return;
+        }
+        "scare" => {
+            if run.phase == Phase::Menu {
+                run.new_game();
+                run.skip_tutorial();
+            }
+            if run.phase == Phase::AwaitRoll {
+                jump_once(&mut run);
+            }
+            if shot.meshes_at.is_some() {
+                dread.force_scare_frame();
+            }
+            return;
+        }
+        "pact" => {
+            if run.phase == Phase::Menu {
+                run.new_game();
+                run.skip_tutorial();
+                run.meta.gems = run.meta.gems.max(42);
+                run.streak = 2;
+            }
+            if run.phase == Phase::AwaitRoll {
+                jump_once(&mut run);
+                if !run.combat.blood_pact {
+                    run.toggle_blood_pact();
+                }
+            }
+            return;
+        }
+        "dead" => {
+            if run.phase == Phase::Menu {
+                run.new_game();
+                run.skip_tutorial();
+                run.stage = 3;
+                run.slain = 7;
+                run.run_gems = 24;
+                run.meta.gems = run.meta.gems.max(68);
+                run.health = 1;
+                run.apply_roll(1, 6);
+                run.reveal();
+                run.primary();
+                run.apply_roll(1, 6);
+                run.reveal();
             }
             return;
         }
@@ -288,6 +340,12 @@ fn apply_input(
     if keys.just_pressed(KeyCode::KeyM) {
         queued.push(UiIntent::Market);
     }
+    if keys.just_pressed(KeyCode::KeyP) && run.can_toggle_blood_pact() {
+        queued.push(UiIntent::TogglePact);
+    }
+    if keys.just_pressed(KeyCode::KeyK) && run.can_shatter_reroll() {
+        queued.push(UiIntent::ShatterReroll);
+    }
     if keys.just_pressed(KeyCode::Escape) {
         queued.push(UiIntent::Close);
     }
@@ -308,21 +366,23 @@ fn apply_input(
             queued.push(UiIntent::Donate);
         }
     }
+    if run.phase == Phase::Dead && keys.just_pressed(KeyCode::KeyS) {
+        queued.push(UiIntent::Shop);
+    }
     if run.phase == Phase::Shop {
-        if keys.just_pressed(KeyCode::Digit1) {
-            queued.push(UiIntent::ShopBuy(0));
-        }
-        if keys.just_pressed(KeyCode::Digit2) {
-            queued.push(UiIntent::ShopBuy(1));
-        }
-        if keys.just_pressed(KeyCode::Digit3) {
-            queued.push(UiIntent::ShopBuy(2));
-        }
-        if keys.just_pressed(KeyCode::Digit4) {
-            queued.push(UiIntent::ShopBuy(3));
-        }
-        if keys.just_pressed(KeyCode::Digit5) {
-            queued.push(UiIntent::ShopBuy(4));
+        let shop_keys = [
+            KeyCode::Digit1,
+            KeyCode::Digit2,
+            KeyCode::Digit3,
+            KeyCode::Digit4,
+            KeyCode::Digit5,
+            KeyCode::Digit6,
+            KeyCode::Digit7,
+        ];
+        for (i, code) in shop_keys.into_iter().enumerate() {
+            if keys.just_pressed(code) {
+                queued.push(UiIntent::ShopBuy(i as u8));
+            }
         }
     }
     if run.phase == Phase::Market {
@@ -340,16 +400,24 @@ fn apply_input(
     for intent in queued {
         match intent {
             UiIntent::NewGame => run.new_game(),
+            UiIntent::Restart => run.restart_descent(),
+            UiIntent::ToMenu => run.to_menu(),
             UiIntent::Help => run.open_help(),
             UiIntent::Primary => {
                 if motion.playing {
                     motion.skip = true;
+                } else if run.phase == Phase::Dead {
+                    run.restart_descent();
                 } else {
                     run.primary();
                 }
             }
             UiIntent::CutRoll => motion.skip = true,
             UiIntent::SkipTutorial => run.skip_tutorial(),
+            UiIntent::TogglePact => run.toggle_blood_pact(),
+            UiIntent::ShatterReroll => {
+                run.shatter_gem_reroll();
+            }
             UiIntent::Buy(index) => run.buy(index as usize),
             UiIntent::Shop => run.open_shop(),
             UiIntent::ShopBuy(index) => run.buy_shop(index as usize),
@@ -358,6 +426,7 @@ fn apply_input(
                 Phase::Market => run.close_market(),
                 Phase::Shop => run.close_shop(),
                 Phase::Tutorial => run.skip_tutorial(),
+                Phase::Dead => run.to_menu(),
                 _ => {}
             },
             UiIntent::Quit => {

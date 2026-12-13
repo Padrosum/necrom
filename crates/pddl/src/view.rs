@@ -115,6 +115,10 @@ pub(crate) struct Bob(Vec3);
 #[derive(Component)]
 pub(crate) struct Brazier(pub f32);
 
+/// Jumpscare anında iblisin çenesinin altından yüzüne patlayan soğuk/kanlı ışık.
+#[derive(Component)]
+pub(crate) struct ScareLight;
+
 #[derive(Component)]
 pub(crate) struct MainCamera;
 
@@ -258,6 +262,21 @@ pub fn spawn_world(
             Transform::from_translation(Vec3::from_array(brazier.position)),
         ));
     }
+
+    // Jumpscare ışığı: kamera önüne atılan iblisin yüzünü ve dişlerini karanlıktan bıçak gibi çıkarır.
+    let forward = (table.target - table.camera).normalize_or_zero();
+    commands.spawn((
+        PointLight {
+            color: Color::srgb(1.0, 0.42, 0.32),
+            intensity: 0.0,
+            range: 5.5,
+            radius: 0.05,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        ScareLight,
+        Transform::from_translation(table.camera + forward * 0.55 + Vec3::new(0.0, -0.10, 0.0)),
+    ));
 
     let key = player_key(&table, &run);
     spawn_die(&mut commands, &assets, &table, &key, table.player_die, PlayerDie);
@@ -509,13 +528,48 @@ pub fn rest_faces(
     }
 }
 
-/// İblis hafifçe soluklanır; yenilgide masaya doğru atılır.
-pub fn bob(time: Res<Time>, dread: Res<Dread>, comfort: Res<crate::horror::Comfort>, mut demons: Query<(&Bob, &mut Transform)>) {
-    let offset = (time.elapsed_secs() * 1.4).sin() * 0.025;
-    let s = dread.scare;
-    let lunge = Vec3::new(0.0, 0.0, 1.0) * (s * (2.0 - s)) * if comfort.calm { 0.25 } else { 0.75 };
+/// İblis hafifçe soluklanır; gerilimde masaya sokulur; jumpscare'de tam kameranın yüzüne fırlar.
+pub fn bob(
+    time: Res<Time>,
+    table: Res<Table>,
+    dread: Res<Dread>,
+    comfort: Res<crate::horror::Comfort>,
+    mut demons: Query<(&Bob, &mut Transform), With<Demon>>,
+) {
+    let t = time.elapsed_secs();
+    let offset = (t * 1.4).sin() * 0.025;
+    let forward = (table.target - table.camera).normalize_or_zero();
+    let head_h = dread.head_height();
+    let lunge = dread.lunge();
+    let creep = dread.creep;
+    let death_mode = dread.is_death_scare();
+
+    // Kamera merceğinin tam önüne hizalanan yakın hedef: her boydaki iblisin yüzü ve pençeleri kadrajı doldurur.
+    let dist = if death_mode { 1.32 } else { 1.52 };
+    let face_target = table.camera + forward * dist;
+    let lunge_dest = Vec3::new(face_target.x, face_target.y - head_h + 0.05, face_target.z);
+
     for (bob, mut transform) in &mut demons {
-        transform.translation = bob.0 + Vec3::Y * offset + lunge;
+        let rest = bob.0 + Vec3::new(0.0, offset, creep);
+        if comfort.calm {
+            let calm_lunge = Vec3::new(0.0, 0.0, 0.42 * lunge);
+            transform.translation = rest + calm_lunge;
+            transform.rotation = Quat::IDENTITY;
+            continue;
+        }
+        let eased = 1.0 - (1.0 - lunge).powi(3);
+        let mut pos = rest.lerp(lunge_dest, eased);
+        if lunge > 0.15 {
+            let spasm = lunge * lunge * if death_mode { 0.045 } else { 0.032 };
+            pos.x += (t * 73.0).sin() * spasm;
+            pos.y += (t * 59.0).cos() * spasm * 0.7;
+            let tilt = (t * 41.0).sin() * 0.11 * lunge;
+            let pitch = 0.08 * lunge;
+            transform.rotation = Quat::from_euler(EulerRot::YXZ, 0.0, pitch, tilt);
+        } else {
+            transform.rotation = Quat::IDENTITY;
+        }
+        transform.translation = pos;
     }
 }
 
