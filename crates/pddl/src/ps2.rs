@@ -36,11 +36,28 @@ pub struct Ps2Fx {
     pub dark: f32,
     /// film tanesi gücü
     pub grain: f32,
+    /// 0..1 CRT yatay yırtılma ve tarama çizgisi
+    pub glitch: f32,
+    /// 0..1 kromatik RGB ayrışması
+    pub chroma: f32,
+    /// 0..1 kısa negatif/kemik parlama (sakin modda 0)
+    pub invert: f32,
+    /// 0..1 korkuda daralan kan tüneli vinyeti
+    pub tunnel: f32,
 }
 
 impl Default for Ps2Fx {
     fn default() -> Self {
-        Self { time: 0.0, flash: 0.0, dark: 1.0, grain: 0.05 }
+        Self {
+            time: 0.0,
+            flash: 0.0,
+            dark: 1.0,
+            grain: 0.05,
+            glitch: 0.0,
+            chroma: 0.0,
+            invert: 0.0,
+            tunnel: 0.0,
+        }
     }
 }
 

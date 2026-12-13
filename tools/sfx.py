@@ -267,27 +267,209 @@ def whisper():
 
 
 def scare():
-    """Ani çığlık: ayrık testere dişleri aşağı süzülür, gürültüyle."""
-    rng = random.Random(66)
-    n = int(RATE * 1.3)
-    out = []
-    phases = [0.0, 0.0, 0.0]
+    """Sert jumpscare çığlığı: sub-bas darbe + uyumsuz metalik FM çığlık + PS2 kırpma + yankı."""
+    rng = random.Random(666)
+    n = int(RATE * 1.75)
+    out = [0.0] * n
+    phases = [0.0, 0.0, 0.0, 0.0]
+    mod_ph = 0.0
+    bp = lp = 0.0
+    hold = 0.0
     for i in range(n):
         t = i / RATE
-        e = min(1.0, t * 40) * math.exp(-t * 2.2)
-        s = 0.0
-        for k, base in enumerate((620.0, 655.0, 930.0)):
-            f = base * (1.0 - 0.45 * t) + 25 * math.sin(2 * math.pi * 7 * t)
+        # 1) Göğse vuran sub-bas darbe (120Hz -> 26Hz)
+        sub = math.sin(2 * math.pi * (26.0 + 95.0 * math.exp(-t * 14.0)) * t) * math.exp(-t * 5.2) * 0.95
+        # 2) Uyumsuz triton / küçük ikili FM çığlığı
+        mod_ph += (78.0 + 190.0 * math.exp(-t * 3.5)) / RATE
+        fm = math.sin(2 * math.pi * mod_ph) * (0.45 + 0.55 * math.exp(-t * 2.0))
+        shriek = 0.0
+        for k, base in enumerate((560.0, 594.0, 812.0, 1185.0)):
+            jitter = 35.0 * math.sin(2 * math.pi * (11.0 + k * 4.3) * t)
+            f = base * (1.0 - 0.36 * t) + jitter + fm * (180.0 + k * 65.0)
             phases[k] += f / RATE
-            s += (phases[k] % 1.0) * 2 - 1
-        out.append((s * 0.28 + rng.uniform(-1, 1) * 0.35) * e)
+            saw = (phases[k] % 1.0) * 2.0 - 1.0
+            shriek += saw * (0.34 if k < 2 else 0.24)
+        # 3) Formant süzgeçli gırtlak gürültüsü
+        noise = rng.uniform(-1.0, 1.0)
+        lp += 0.42 * (noise - lp)
+        bp += 0.14 * (lp - bp)
+        rasp = (lp - bp) * (1.6 + 0.8 * math.sin(2 * math.pi * 29.0 * t))
+        # Zarf: bıçak gibi saldırı, kısa tutuş, titrek sönüş
+        attack = min(1.0, t / 0.008)
+        decay = math.exp(-t * 1.75) * (0.85 + 0.15 * math.sin(2 * math.pi * 34.0 * t))
+        raw = (sub + (shriek * 0.65 + rasp * 0.55) * decay) * attack
+        # PS2 sert kırpma + hafif örnek tutma kirliliği
+        if i % 2 == 0:
+            hold = math.tanh(raw * 2.4)
+        out[i] += hold * 0.82
+    # Karanlık mahzen yankısı
+    for delay, gain in ((0.14, 0.38), (0.31, 0.22), (0.53, 0.12)):
+        shift = int(delay * RATE)
+        for i in range(n - shift):
+            out[i + shift] += out[i] * gain
+    peak = max(abs(x) for x in out) or 1.0
+    return [x / peak * 0.96 for x in out]
+
+
+def death_scare():
+    """Ölüm jumpscare'i: çift dalgalı iblis kükremesi, metalik feryat ve ezici sub-bas."""
+    rng = random.Random(1999)
+    n = int(RATE * 2.55)
+    out = [0.0] * n
+    p1 = [0.0, 0.0, 0.0, 0.0, 0.0]
+    mod_ph = 0.0
+    lp = bp = 0.0
+    hold = 0.0
+    for i in range(n):
+        t = i / RATE
+        # İki kez vuran ağır darbe (0.0s ve 0.32s)
+        sub1 = math.sin(2 * math.pi * (24.0 + 115.0 * math.exp(-t * 11.0)) * t) * math.exp(-t * 3.4)
+        t2 = max(0.0, t - 0.32)
+        sub2 = math.sin(2 * math.pi * (28.0 + 90.0 * math.exp(-t2 * 12.0)) * t2) * math.exp(-t2 * 4.2) if t >= 0.32 else 0.0
+        sub = (sub1 + sub2 * 0.85) * 0.95
+        # Kükreme + feryat
+        mod_ph += (52.0 + 140.0 * math.exp(-t * 1.8)) / RATE
+        fm = math.sin(2 * math.pi * mod_ph)
+        voice = 0.0
+        for k, base in enumerate((118.0, 125.0, 495.0, 742.0, 1340.0)):
+            wob = 28.0 * math.sin(2 * math.pi * (8.5 + k * 3.7) * t)
+            f = base * (1.0 - 0.28 * t) + wob + fm * (90.0 + k * 70.0)
+            p1[k] += f / RATE
+            wave_s = (p1[k] % 1.0) * 2.0 - 1.0
+            voice += wave_s * (0.36 if k < 2 else 0.22)
+        noise = rng.uniform(-1.0, 1.0)
+        lp += 0.35 * (noise - lp)
+        bp += 0.09 * (lp - bp)
+        growl = (lp - bp) * (1.8 + 0.9 * math.sin(2 * math.pi * 23.0 * t))
+        attack = min(1.0, t / 0.006)
+        surge = 1.0 + 0.45 * math.exp(-((t - 0.34) / 0.09) ** 2)
+        decay = math.exp(-t * 1.15) * surge
+        raw = (sub + (voice * 0.68 + growl * 0.58) * decay) * attack
+        if i % 2 == 0:
+            hold = math.tanh(raw * 2.9)
+        out[i] += hold * 0.85
+    for delay, gain in ((0.17, 0.4), (0.39, 0.24), (0.68, 0.14)):
+        shift = int(delay * RATE)
+        for i in range(n - shift):
+            out[i + shift] += out[i] * gain
+    peak = max(abs(x) for x in out) or 1.0
+    return [x / peak * 0.98 for x in out]
+
+
+def stinger():
+    """Raunt kaybı: ani metalik yaylı/bıçak sıyırışı + tok darbe (0,55 sn)."""
+    rng = random.Random(313)
+    n = int(RATE * 0.55)
+    out = [0.0] * n
+    ph = [0.0, 0.0, 0.0]
+    for i in range(n):
+        t = i / RATE
+        thump = math.sin(2 * math.pi * (42.0 + 95.0 * math.exp(-t * 22.0)) * t) * math.exp(-t * 11.0)
+        screech = 0.0
+        for k, f0 in enumerate((740.0, 785.0, 1480.0)):
+            f = f0 * (1.0 - 0.25 * t) + 18.0 * math.sin(2 * math.pi * 19.0 * t)
+            ph[k] += f / RATE
+            screech += ((ph[k] % 1.0) * 2.0 - 1.0) * (0.35 if k < 2 else 0.2)
+        burst = rng.uniform(-1.0, 1.0) * math.exp(-t * 18.0) * 0.4
+        e = min(1.0, t / 0.005) * math.exp(-t * 5.2)
+        out[i] = math.tanh((thump * 0.9 + (screech + burst) * e) * 2.0) * 0.85
+    peak = max(abs(x) for x in out) or 1.0
+    return [x / peak * 0.9 for x in out]
+
+
+def intake():
+    """Jumpscare öncesi 0,15 sn karanlıkta kesik nefes çekişi / vakum."""
+    rng = random.Random(404)
+    n = int(RATE * 0.16)
+    out = []
+    lp = bp = 0.0
+    for i in range(n):
+        t = i / RATE
+        u = t / 0.16
+        x = rng.uniform(-1.0, 1.0)
+        lp += (0.12 + 0.45 * u) * (x - lp)
+        bp += 0.07 * (lp - bp)
+        suck = (lp - bp) * (u ** 1.6) * 2.4
+        # sonda bıçak gibi kesilir
+        cut = 1.0 if u < 0.92 else max(0.0, (1.0 - u) / 0.08)
+        out.append(math.tanh(suck * cut) * 0.72)
     return out
+
+
+def knock():
+    """Karanlıkta boş tahta/taş kapıya çift tıkırtı."""
+    rng = random.Random(808)
+    n = int(RATE * 0.55)
+    out = [0.0] * n
+    wood = ((210.0, 1.0), (435.0, 0.55), (890.0, 0.25))
+    for at, amp in ((0.02, 0.9), (0.21, 1.0)):
+        _clack(out, at, amp, rng, wood, 42.0, n)
+    peak = max(abs(x) for x in out) or 1.0
+    return [x / peak * 0.72 for x in out]
+
+
+def gem_chime():
+    """Elmas kazanma: soğuk kristal tını."""
+    n = int(RATE * 0.72)
+    out = [0.0] * n
+    notes = ((0.0, 987.77), (0.075, 1318.51), (0.15, 1975.53))
+    for start_s, freq in notes:
+        s0 = int(start_s * RATE)
+        for i in range(s0, n):
+            t = (i - s0) / RATE
+            a = min(1.0, t / 0.004)
+            ring = (
+                math.sin(2 * math.pi * freq * t)
+                + 0.35 * math.sin(2 * math.pi * freq * 2.004 * t) * math.exp(-t * 6.0)
+                + 0.18 * math.sin(2 * math.pi * freq * 3.01 * t) * math.exp(-t * 10.0)
+            )
+            out[i] += ring * math.exp(-t * 5.2) * a * 0.45
+    peak = max(abs(x) for x in out) or 1.0
+    return [x / peak * 0.72 for x in out]
+
+
+def shatter():
+    """Elmas kırma: keskin kristal çatlağı + okült bas nabzı."""
+    rng = random.Random(777)
+    n = int(RATE * 0.65)
+    out = [0.0] * n
+    glass = ((2650.0, 0.9), (3890.0, 0.7), (5420.0, 0.5), (7100.0, 0.35))
+    for at, amp in ((0.0, 1.0), (0.045, 0.65), (0.095, 0.4), (0.16, 0.25)):
+        _clack(out, at, amp, rng, glass, 32.0, n)
+    for i in range(n):
+        t = i / RATE
+        pulse = math.sin(2 * math.pi * (82.0 - 45.0 * t) * t) * math.exp(-t * 6.5) * 0.65
+        out[i] += pulse
+    peak = max(abs(x) for x in out) or 1.0
+    return [x / peak * 0.85 for x in out]
+
+
+def pact():
+    """Kan bahsi: ağır demir çan darbesi."""
+    n = int(RATE * 0.58)
+    out = [0.0] * n
+    partials = ((1.0, 1.0, 4.0), (1.414, 0.55, 6.0), (2.23, 0.35, 8.5), (3.11, 0.2, 12.0))
+    base = 110.0
+    for i in range(n):
+        t = i / RATE
+        a = min(1.0, t / 0.006)
+        s = sum(amp * math.sin(2 * math.pi * base * r * t) * math.exp(-t * d) for r, amp, d in partials)
+        out[i] = math.tanh(s * a * 1.6) * 0.8
+    peak = max(abs(x) for x in out) or 1.0
+    return [x / peak * 0.78 for x in out]
 
 
 def main():
     write("heartbeat.wav", heartbeat())
     write("whisper.wav", whisper())
     write("scare.wav", scare())
+    write("death_scare.wav", death_scare())
+    write("stinger.wav", stinger())
+    write("intake.wav", intake())
+    write("knock.wav", knock())
+    write("gem.wav", gem_chime())
+    write("shatter.wav", shatter())
+    write("pact.wav", pact())
     write("music.wav", music())
     write("land.wav", land())
     write("roll.wav", roll())

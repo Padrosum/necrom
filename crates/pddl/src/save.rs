@@ -32,6 +32,8 @@ pub fn persist(run: &pddl_rules::Run, saver: &mut Saver) {
 pub struct Kayit {
     pub elmas: i32,
     pub puan: u8,
+    #[serde(default)]
+    pub kese: u8,
     pub sahip: Vec<String>,
     pub etkin: String,
 }
@@ -41,6 +43,7 @@ impl Kayit {
         Self {
             elmas: meta.gems,
             puan: meta.points,
+            kese: meta.greed,
             sahip: SKINS
                 .iter()
                 .enumerate()
@@ -55,6 +58,7 @@ impl Kayit {
         let mut meta = Meta::starter();
         meta.gems = self.elmas.max(0);
         meta.points = self.puan.min(pddl_rules::POINTS_MAX);
+        meta.greed = self.kese.min(pddl_rules::GREED_MAX);
         for key in &self.sahip {
             if let Some(index) = SKINS.iter().position(|s| s.key == key) {
                 meta.owned |= 1u32 << index;
@@ -128,10 +132,22 @@ mod tests {
         let mut meta = Meta::starter();
         meta.gems = 317;
         meta.points = 2;
+        meta.greed = 2;
         meta.owned |= 1u32 << 1 | 1u32 << 3;
         meta.active = 3;
         let round = Kayit::of(&meta).into_meta();
         assert_eq!(round, meta);
+    }
+
+    #[test]
+    fn legacy_save_without_kese_deserializes_cleanly() {
+        let legacy = r#"{"elmas":55,"puan":1,"sahip":["d6","d6-kan"],"etkin":"d6-kan"}"#;
+        let kayit: Kayit = serde_json::from_str(legacy).expect("eski kayıt okunmalı");
+        let meta = kayit.into_meta();
+        assert_eq!(meta.gems, 55);
+        assert_eq!(meta.points, 1);
+        assert_eq!(meta.greed, 0);
+        assert_eq!(meta.active_skin(), "d6-kan");
     }
 
     #[test]
