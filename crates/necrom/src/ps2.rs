@@ -86,9 +86,9 @@ impl Plugin for Ps2Plugin {
     }
 }
 
-/// İç çözünürlük: pencerenin tam bölenine yakın, ≈300 satır. `PDDL_RES=480x270` ile zorlanır.
+/// İç çözünürlük: pencerenin tam bölenine yakın, ≈300 satır. `NECROM_RES=480x270` ile zorlanır.
 fn canvas_size(window: Option<&Window>) -> UVec2 {
-    if let Ok(text) = std::env::var("PDDL_RES")
+    if let Ok(text) = std::env::var("NECROM_RES")
         && let Some((w, h)) = text.split_once('x')
         && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
     {
@@ -108,7 +108,7 @@ fn make_canvas(
     let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.sampler = ImageSampler::nearest();
     let handle = images.add(image);
-    info!("PDDL: PS2 tuvali {}×{}", size.x, size.y);
+    info!("NECROM: PS2 tuvali {}×{}", size.x, size.y);
 
     commands.spawn((
         Sprite::from_image(handle.clone()),
@@ -154,7 +154,7 @@ fn fit_canvas(
     {
         image.resize(Extent3d { width: want.x, height: want.y, depth_or_array_layers: 1 });
         canvas.size = want;
-        info!("PDDL: PS2 tuvali {}×{}", want.x, want.y);
+        info!("NECROM: PS2 tuvali {}×{}", want.x, want.y);
     }
     let c = canvas.size.as_vec2();
     let s = (window.width() / c.x).min(window.height() / c.y);
@@ -193,7 +193,7 @@ fn retro_materials(
     }
 }
 
-/// `PDDL_FPS=1`: beş saniyede bir ortalama kare hızı ve en uzun kare.
+/// `NECROM_FPS=1`: beş saniyede bir ortalama kare hızı ve en uzun kare.
 #[derive(Default)]
 struct FpsWindow {
     frames: u32,
@@ -204,7 +204,7 @@ struct FpsWindow {
 
 fn frame_rate(time: Res<Time>, mut win: Local<FpsWindow>, mut on: Local<Option<bool>>) {
     let enabled = *on.get_or_insert_with(|| {
-        std::env::var("PDDL_FPS").ok().as_deref() == Some("1") || std::env::var("PDDL_SHOT").is_ok()
+        std::env::var("NECROM_FPS").ok().as_deref() == Some("1") || std::env::var("NECROM_SHOT").is_ok()
     });
     if !enabled {
         return;
@@ -218,7 +218,7 @@ fn frame_rate(time: Res<Time>, mut win: Local<FpsWindow>, mut on: Local<Option<b
     }
     if win.time >= 5.0 {
         info!(
-            "PDDL: {:.1} kare/sn, en uzun kare {:.1} ms, 25 ms üstü {} kare",
+            "NECROM: {:.1} kare/sn, en uzun kare {:.1} ms, 25 ms üstü {} kare",
             win.frames as f32 / win.time,
             win.worst * 1000.0,
             win.slow
@@ -227,9 +227,9 @@ fn frame_rate(time: Res<Time>, mut win: Local<FpsWindow>, mut on: Local<Option<b
     }
 }
 
-/// Tanı: `PDDL_NOFX=1` son işlemi kaldırır.
+/// Tanı: `NECROM_NOFX=1` son işlemi kaldırır.
 fn no_fx(mut commands: Commands, fx: Query<Entity, With<Ps2Fx>>, mut checked: Local<Option<bool>>) {
-    if !*checked.get_or_insert_with(|| std::env::var("PDDL_NOFX").is_ok()) {
+    if !*checked.get_or_insert_with(|| std::env::var("NECROM_NOFX").is_ok()) {
         return;
     }
     for e in &fx {

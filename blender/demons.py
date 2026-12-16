@@ -794,7 +794,7 @@ def export(name, builder):
 
 
 def main():
-    only = os.environ.get("PDDL_ONLY")
+    only = os.environ.get("NECROM_ONLY")
     if only:
         export(only, globals()[f"build_{only}"])
         return

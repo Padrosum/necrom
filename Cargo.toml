@@ -1,15 +1,15 @@
 [workspace]
 resolver = "2"
-members = ["crates/pddl-rules", "crates/pddl", "crates/pddl-android"]
+members = ["crates/necrom-rules", "crates/necrom", "crates/necrom-android"]
 # Android kütüphanesi yalnız cargo-ndk ile derlenir (android/README.md).
-default-members = ["crates/pddl-rules", "crates/pddl"]
+default-members = ["crates/necrom-rules", "crates/necrom"]
 
 [workspace.package]
 version = "0.3.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["Alihan Karakuş"]
-repository = "https://github.com/Padrosum/pddl"
+repository = "https://github.com/Padrosum/necrom"
 
 # Android: daha küçük indirme (bütün program LTO, sembol yok).
 [profile.mobile]

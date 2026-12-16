@@ -1,4 +1,4 @@
-package io.github.padrosum.pddl;
+package io.github.padrosum.necrom;
 
 import android.os.Bundle;
 
@@ -10,7 +10,7 @@ import com.google.androidgamesdk.GameActivity;
 
 public class MainActivity extends GameActivity {
     static {
-        System.loadLibrary("pddl_android");
+        System.loadLibrary("necrom_android");
     }
 
     @Override

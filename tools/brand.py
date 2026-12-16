@@ -63,15 +63,15 @@ def main():
     raw = fade_bottom(raw, 430)
     out = ps2(raw, 3).convert("RGBA")
     out.alpha_composite(text_layer(out.size, [
-        ("PDDL", FONT, 150, BLOOD, 512),
-        ("PADROS' DEMONIC DICE LAND", SANS, 33, BONE, 604),
+        ("NECROM", FONT, 150, BLOOD, 512),
+        ("KORKU ZAR DÜELLOSU", SANS, 33, BONE, 604),
     ], 3))
     out.convert("RGB").save(os.path.join(ROOT, "brand", "banner.png"))
 
     raw = Image.open(os.path.join(ROOT, "renders", "logo_raw.png")).convert("RGB")
     raw = fade_bottom(raw, 360)
     out = ps2(raw, 4).convert("RGBA")
-    out.alpha_composite(text_layer(out.size, [("PDDL", FONT, 128, BLOOD, 446)], 4))
+    out.alpha_composite(text_layer(out.size, [("NECROM", FONT, 128, BLOOD, 446)], 4))
     out.convert("RGB").save(os.path.join(ROOT, "brand", "logo.png"))
     out.convert("RGB").resize((256, 256), Image.NEAREST).save(os.path.join(ROOT, "brand", "icon-256.png"))
     print("brand/ hazır")

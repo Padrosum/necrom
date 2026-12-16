@@ -1,4 +1,4 @@
-"""PDDL Blender yardımcıları. Eksen: Blender Z yukarı, -Y ileri.
+"""NECROM Blender yardımcıları. Eksen: Blender Z yukarı, -Y ileri.
 glTF (Bevy) dönüşümü: (x, y, z) -> (x, z, -y)."""
 
 import os

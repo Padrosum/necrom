@@ -1,4 +1,4 @@
-//! Padros' Demonic Dice Land kuralları.
+//! Necrom kuralları.
 //!
 //! Saf, motor bağımsız ve test edilmiş. Görüntü ve ses bu kasaya girmez.
 //! Kaynak tasarım [pdiceland](https://github.com/Padrosum/pdiceland) düellosudur;

@@ -4380,25 +4380,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "pddl"
+name = "necrom"
 version = "0.3.0"
 dependencies = [
  "bevy",
- "pddl-rules",
+ "necrom-rules",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "pddl-android"
+name = "necrom-android"
 version = "0.3.0"
 dependencies = [
  "bevy",
- "pddl",
+ "necrom",
 ]
 
 [[package]]
-name = "pddl-rules"
+name = "necrom-rules"
 version = "0.3.0"
 
 [[package]]

@@ -1,6 +1,6 @@
-# PDDL — Padros' Demonic Dice Land
+# Necrom
 
-![PDDL](brand/banner.png)
+![Necrom](brand/banner.png)
 
 Linux ve Android'de çalışan, Rust ve Blender ile sıfırdan yazılmış, PS2 görünümlü korku zar düellosu. Tarayıcıdaki [pdiceland](https://github.com/Padrosum/pdiceland) kurallarının yerli yeniden yazımıdır. GPL-3.0-or-later.
 
@@ -47,9 +47,9 @@ Sahne PS2 dönemi gibi çizilir. 3B kamera pencereden küçük bir tuvale (yakla
 
 On iki iblisin altısı Türk folklorundan: Cadı, Gulyabani, Albastı, Karakoncolos, Kör Rahibe, Örümcek Ana. Logo ve banner `blender/brand.py` + `tools/brand.py` ile üretilir (`brand/`).
 
-Korku sistemleri `crates/pddl/src/horror.rs` içindedir. İblisin başı rastgele seğirir, çenesi takırdar, kolları ağır ağır sallanır, göğsü soluk alır. Atışta zara eğilir ve parmakları sabırsızca kıpırdar; düelloyu kaybedince geri savrulur. Kollar Blender'da `ArmL`/`ArmR` eklemlerine ayrılır. Yenilgide mumlar söner, ekran kana çeker, iblis masaya atılıp çığlık atar, kamera sarsılır. Son canda kalp atışı başlar, karanlıktan ara sıra fısıltı gelir.
+Korku sistemleri `crates/necrom/src/horror.rs` içindedir. İblisin başı rastgele seğirir, çenesi takırdar, kolları ağır ağır sallanır, göğsü soluk alır. Atışta zara eğilir ve parmakları sabırsızca kıpırdar; düelloyu kaybedince geri savrulur. Kollar Blender'da `ArmL`/`ArmR` eklemlerine ayrılır. Yenilgide mumlar söner, ekran kana çeker, iblis masaya atılıp çığlık atar, kamera sarsılır. Son canda kalp atışı başlar, karanlıktan ara sıra fısıltı gelir.
 
-Menüdeki **Sakin mod** (R ya da `PDDL_CALM=1`) kamera sarsıntısını, nefes salınımını, ani baş seğirmesini ve mum sönmelerini kapatır.
+Menüdeki **Sakin mod** (R ya da `NECROM_CALM=1`) kamera sarsıntısını, nefes salınımını, ani baş seğirmesini ve mum sönmelerini kapatır.
 
 Arayüz [Hallmark](https://github.com/Nutlope/hallmark) ret kapılarına göre kuruldu: renk ve boşluk tek token bloğunda (`hud.rs`), başlık yüzü Noto Serif Display, orta noktalı meta dizisi ve uzun tire yok, her bilgi ekranda bir kez. Her tuş ipucu aynı zamanda dokunulabilir düğmedir.
 
@@ -57,10 +57,10 @@ Hedef zayıf donanımda 60 kare/sn. Gölge haritası, MSAA ve ton eşleme yoktur
 
 ## İndir
 
-Hazır paketler [Releases](https://github.com/Padrosum/pddl/releases) sayfasında:
+Hazır paketler [Releases](https://github.com/Padrosum/necrom/releases) sayfasında:
 
-- **Linux:** `PDDL-<sürüm>-x86_64.AppImage`. `chmod +x` ver ve çalıştır. Vulkan sürücüsü gerekir.
-- **Android:** `PDDL-<sürüm>-android-arm64.apk`. Android 12+, arm64, Vulkan.
+- **Linux:** `Necrom-<sürüm>-x86_64.AppImage`. `chmod +x` ver ve çalıştır. Vulkan sürücüsü gerekir.
+- **Android:** `Necrom-<sürüm>-android-arm64.apk`. Android 12+, arm64, Vulkan.
 
 Paketler `v*` etiketiyle GitHub Actions'ta üretilir (`.github/workflows/release.yml`). Yerelde AppImage: `./packaging/appimage.sh`. APK: `android/README.md`.
 
@@ -70,12 +70,12 @@ Rust 1.97+, Blender 5 ve bir Vulkan sürücüsü gerekir.
 
 ```bash
 ./build-assets.sh
-cargo run --release -p pddl
+cargo run --release -p necrom
 ```
 
-Geliştirme derlemesi `cargo run -p pddl`. Kurallar, pencere açmadan `cargo test -p pddl-rules` ile sınanır.
+Geliştirme derlemesi `cargo run -p necrom`. Kurallar, pencere açmadan `cargo test -p necrom-rules` ile sınanır.
 
-`PDDL_SEED` atış dizisini sabitler. `PDDL_MUTE=1` sesi kapatır. `PDDL_RES=480x270` iç çözünürlüğü zorlar. `PDDL_FPS=1` beş saniyede bir kare hızını yazar, `PDDL_NOVSYNC=1` dikey eşitlemeyi kapatır. `PDDL_STAGE=7 PDDL_FOE=2` denemek için inişte doğrudan o aşamanın o iblisine atlar.
+`NECROM_SEED` atış dizisini sabitler. `NECROM_MUTE=1` sesi kapatır. `NECROM_RES=480x270` iç çözünürlüğü zorlar. `NECROM_FPS=1` beş saniyede bir kare hızını yazar, `NECROM_NOVSYNC=1` dikey eşitlemeyi kapatır. `NECROM_STAGE=7 NECROM_FOE=2` denemek için inişte doğrudan o aşamanın o iblisine atlar.
 
 ## Tuşlar
 
@@ -83,7 +83,7 @@ Dokunmatikte ekrandaki düğmeler aynı işi görür. Klavyede Space veya Enter 
 
 ## Elmas ve mağaza
 
-Yenilen her iblis elmas bırakır: Küçük İmp 1, Gölge İblis ve Cadı 2, Hortlak ve Gulyabani 2, Cehennem Tazısı, Albastı ve Karakoncolos 3, İblis ve Kör Rahibe 4, Örümcek Ana 4, Başiblis 5. Elmas inişler arası kalır ve ana menüdeki mağazada harcanır: zar puanı her seviye atışına +1 ekler (en çok 3), zar tasarımları görünüğü değiştirir. Kayıt `~/.local/share/pddl/kayit.json` dosyasında durur; `PDDL_SAVE` ile yol değiştirilir.
+Yenilen her iblis elmas bırakır: Küçük İmp 1, Gölge İblis ve Cadı 2, Hortlak ve Gulyabani 2, Cehennem Tazısı, Albastı ve Karakoncolos 3, İblis ve Kör Rahibe 4, Örümcek Ana 4, Başiblis 5. Elmas inişler arası kalır ve ana menüdeki mağazada harcanır: zar puanı her seviye atışına +1 ekler (en çok 3), zar tasarımları görünüğü değiştirir. Kayıt `~/.local/share/necrom/kayit.json` dosyasında durur; `NECROM_SAVE` ile yol değiştirilir.
 
 ## Lisans
 
