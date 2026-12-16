@@ -2128,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "calloop-wayland-source"
-version = "0.3.1"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95a66a987056935f7efce4ab5668920b5d0dac4a7c99991a67395f13702ddd20"
 dependencies = [
