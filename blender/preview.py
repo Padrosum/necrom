@@ -1,5 +1,5 @@
 """İblisleri altışar yan yana dizip önden çeker: renders/iblisler.png ve
-renders/iblisler2.png (yalnız göz kontrolü). PDDL_SET=2 ikinci altılı."""
+renders/iblisler2.png (yalnız göz kontrolü). NECROM_SET=2 ikinci altılı."""
 
 import math
 import os
@@ -14,7 +14,7 @@ SETS = {
     "1": (["imp", "shade", "wraith", "hound", "brute", "archdemon"], "iblisler.png"),
     "2": (["witch", "ghoul", "albasti", "karakoncolos", "nun", "spider"], "iblisler2.png"),
 }
-NAMES, OUT = SETS[os.environ.get("PDDL_SET", "1")]
+NAMES, OUT = SETS[os.environ.get("NECROM_SET", "1")]
 lib.reset()
 sc = bpy.context.scene
 sc.render.engine = "BLENDER_EEVEE"

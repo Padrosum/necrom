@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use bevy::prelude::{Resource, Res, ResMut};
 use serde::{Deserialize, Serialize};
 
-use pddl_rules::{Meta, SKINS};
+use necrom_rules::{Meta, SKINS};
 
 /// Kayıt izleyici: meta_revision değişince diske yazar.
 #[derive(Resource, Default)]
@@ -18,7 +18,7 @@ pub struct Saver {
     last: Option<u64>,
 }
 
-pub fn persist(run: &pddl_rules::Run, saver: &mut Saver) {
+pub fn persist(run: &necrom_rules::Run, saver: &mut Saver) {
     if saver.last == Some(run.meta_revision) {
         return;
     }
@@ -57,8 +57,8 @@ impl Kayit {
     pub fn into_meta(self) -> Meta {
         let mut meta = Meta::starter();
         meta.gems = self.elmas.max(0);
-        meta.points = self.puan.min(pddl_rules::POINTS_MAX);
-        meta.greed = self.kese.min(pddl_rules::GREED_MAX);
+        meta.points = self.puan.min(necrom_rules::POINTS_MAX);
+        meta.greed = self.kese.min(necrom_rules::GREED_MAX);
         for key in &self.sahip {
             if let Some(index) = SKINS.iter().position(|s| s.key == key) {
                 meta.owned |= 1u32 << index;
@@ -88,7 +88,18 @@ pub fn store(_: &Kayit) {}
 
 #[cfg(not(target_os = "android"))]
 pub fn load() -> Option<Kayit> {
-    let text = std::fs::read_to_string(path()?).ok()?;
+    // Eski ad (pddl) altındaki kayıt varsa bir kez yeni konuma taşınır
+    let new = path()?;
+    if !new.exists() && std::env::var("NECROM_SAVE").is_err() {
+        let old = new.to_string_lossy().replace("/necrom/", "/pddl/");
+        if old != new.to_string_lossy() && std::path::Path::new(&old).exists() {
+            if let Some(dir) = new.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::copy(&old, &new);
+        }
+    }
+    let text = std::fs::read_to_string(new).ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -109,7 +120,7 @@ pub fn store(kayit: &Kayit) {
 
 #[cfg(not(target_os = "android"))]
 fn path() -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("PDDL_SAVE")
+    if let Ok(path) = std::env::var("NECROM_SAVE")
         && !path.is_empty()
     {
         return Some(PathBuf::from(path));
@@ -117,10 +128,10 @@ fn path() -> Option<PathBuf> {
     if let Ok(dir) = std::env::var("XDG_DATA_HOME")
         && !dir.is_empty()
     {
-        return Some(PathBuf::from(dir).join("pddl").join("kayit.json"));
+        return Some(PathBuf::from(dir).join("necrom").join("kayit.json"));
     }
     let home = std::env::var("HOME").ok()?;
-    Some(PathBuf::from(home).join(".local/share/pddl/kayit.json"))
+    Some(PathBuf::from(home).join(".local/share/necrom/kayit.json"))
 }
 
 #[cfg(test)]

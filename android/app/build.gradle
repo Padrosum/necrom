@@ -11,17 +11,17 @@ if (!cargoVersion.find()) {
 def (major, minor, patch) = [1, 2, 3].collect { cargoVersion.group(it) as int }
 
 // Sürüm imzası ortamdan gelir (CI sırları ya da yerel kabuk):
-// PDDL_KEYSTORE (yol), PDDL_KEYSTORE_PASSWORD, PDDL_KEY_ALIAS, PDDL_KEY_PASSWORD.
+// NECROM_KEYSTORE (yol), NECROM_KEYSTORE_PASSWORD, NECROM_KEY_ALIAS, NECROM_KEY_PASSWORD.
 // Yoksa APK Gradle'ın hata ayıklama anahtarıyla imzalanır: yüklenebilir,
 // ama sonraki sürüm ancak aynı anahtarla gelirse üstüne kurulur.
-def keystorePath = System.getenv('PDDL_KEYSTORE')
+def keystorePath = System.getenv('NECROM_KEYSTORE')
 
 android {
-    namespace 'io.github.padrosum.pddl'
+    namespace 'io.github.padrosum.necrom'
     compileSdk 34
 
     defaultConfig {
-        applicationId "io.github.padrosum.pddl"
+        applicationId "io.github.padrosum.necrom"
         minSdk 31
         targetSdk 34
         versionCode major * 10000 + minor * 100 + patch
@@ -35,9 +35,9 @@ android {
         release {
             if (keystorePath) {
                 storeFile file(keystorePath)
-                storePassword System.getenv('PDDL_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('PDDL_KEY_ALIAS')
-                keyPassword System.getenv('PDDL_KEY_PASSWORD')
+                storePassword System.getenv('NECROM_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('NECROM_KEY_ALIAS')
+                keyPassword System.getenv('NECROM_KEY_PASSWORD')
             }
         }
     }
@@ -54,7 +54,7 @@ android {
     buildFeatures {
         prefab true
     }
-    // libpddl_android.so APK içinde sıkıştırılır: indirme küçülür, kurulumda açılır.
+    // libnecrom_android.so APK içinde sıkıştırılır: indirme küçülür, kurulumda açılır.
     packaging {
         jniLibs {
             useLegacyPackaging true

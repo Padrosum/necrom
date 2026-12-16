@@ -1,4 +1,4 @@
-//! Padros' Demonic Dice Land. Linux'ta yerel pencere; kurallar `pddl-rules` kasasında.
+//! Necrom. Linux'ta yerel pencere; kurallar `necrom-rules` kasasında.
 //! Görüntü PS2 dönemi gibi: düşük çözünürlüklü tuval, 15 bit renk, dither.
 //!
 //! Adrian Padros, Ablası için canını bile verir.
@@ -30,7 +30,7 @@ use bevy::mesh::Mesh3d;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Captured, Capturing, Screenshot};
 use bevy::window::{PresentMode, PrimaryWindow, WindowResolution};
-use pddl_rules::{Phase, Run};
+use necrom_rules::{Phase, Run};
 
 use hud::UiIntent;
 use view::Motion;
@@ -50,7 +50,7 @@ struct Shot {
     meshes_at: Option<f32>,
 }
 
-/// Oyunu başlatır. Masaüstünde `src/main.rs`, Android'de `pddl-android` çağırır.
+/// Oyunu başlatır. Masaüstünde `src/main.rs`, Android'de `necrom-android` çağırır.
 pub fn run() {
     #[cfg(not(target_os = "android"))]
     let assets = resolve_assets_path();
@@ -58,8 +58,8 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let assets = String::from("assets");
     let table = view::load_table(Path::new(&assets));
-    let shot_path = std::env::var("PDDL_SHOT").ok().filter(|s| !s.is_empty());
-    let muted = shot_path.is_some() || std::env::var("PDDL_MUTE").ok().as_deref() == Some("1");
+    let shot_path = std::env::var("NECROM_SHOT").ok().filter(|s| !s.is_empty());
+    let muted = shot_path.is_some() || std::env::var("NECROM_MUTE").ok().as_deref() == Some("1");
     let shot_mode = shot_path.is_some();
 
     let mut run = Run::new(seed());
@@ -71,14 +71,14 @@ pub fn run() {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    name: Some("pddl".into()),
-                    title: "PDDL: Padros' Demonic Dice Land".into(),
+                    name: Some("necrom".into()),
+                    title: "Necrom".into(),
                     resolution: if shot_mode {
                         WindowResolution::new(1280, 720)
                     } else {
                         WindowResolution::new(1600, 900)
                     },
-                    present_mode: if shot_mode || std::env::var("PDDL_NOVSYNC").is_ok() {
+                    present_mode: if shot_mode || std::env::var("NECROM_NOVSYNC").is_ok() {
                         PresentMode::AutoNoVsync
                     } else {
                         PresentMode::AutoVsync
@@ -96,7 +96,7 @@ pub fn run() {
     );
 
     app.add_plugins(ps2::Ps2Plugin);
-    if std::env::var("PDDL_NOHORROR").is_err() {
+    if std::env::var("NECROM_NOHORROR").is_err() {
         app.add_plugins(horror::HorrorPlugin);
     } else {
         app.init_resource::<horror::Dread>().init_resource::<horror::Comfort>();
@@ -148,7 +148,7 @@ pub fn run() {
         .run();
 }
 
-/// Deneme için: `PDDL_STAGE=7 PDDL_FOE=2` inişte doğrudan o aşamanın o iblisine atlar.
+/// Deneme için: `NECROM_STAGE=7 NECROM_FOE=2` inişte doğrudan o aşamanın o iblisine atlar.
 fn jump_to_stage(mut run: ResMut<RunState>) {
     if run.phase == Phase::AwaitRoll {
         jump_once(&mut run);
@@ -161,17 +161,17 @@ fn jump_once(run: &mut Run) {
     if DONE.swap(true, Ordering::Relaxed) {
         return;
     }
-    let Some(stage) = std::env::var("PDDL_STAGE").ok().and_then(|s| s.parse::<u32>().ok()) else {
+    let Some(stage) = std::env::var("NECROM_STAGE").ok().and_then(|s| s.parse::<u32>().ok()) else {
         return;
     };
-    let foe = std::env::var("PDDL_FOE").ok().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
+    let foe = std::env::var("NECROM_FOE").ok().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
     run.stage = stage.max(1);
-    run.encounter = foe.min(pddl_rules::ENCOUNTERS_PER_STAGE - 1);
+    run.encounter = foe.min(necrom_rules::ENCOUNTERS_PER_STAGE - 1);
     run.revision += 1;
 }
 
 fn seed() -> u64 {
-    if let Ok(text) = std::env::var("PDDL_SEED")
+    if let Ok(text) = std::env::var("NECROM_SEED")
         && let Ok(value) = text.parse()
     {
         return value;
@@ -200,7 +200,7 @@ fn open_url(url: &str) {
         #[cfg(all(unix, not(target_os = "macos")))]
         let result = std::process::Command::new("xdg-open").arg(url).spawn();
         if let Err(err) = result {
-            warn!("PDDL: adres açılamadı: {err}");
+            warn!("NECROM: adres açılamadı: {err}");
         }
     }
 }
@@ -236,8 +236,8 @@ fn autopilot(mut run: ResMut<RunState>, mut dread: ResMut<horror::Dread>, mut sh
     if shot.path.is_none() {
         return;
     }
-    // PDDL_SHOT_SCENE: menu, tutorial, shop, market, scare, dead; boş ise oyun
-    let scene = std::env::var("PDDL_SHOT_SCENE").unwrap_or_default();
+    // NECROM_SHOT_SCENE: menu, tutorial, shop, market, scare, dead; boş ise oyun
+    let scene = std::env::var("NECROM_SHOT_SCENE").unwrap_or_default();
     match scene.as_str() {
         "menu" => return,
         "shop" => {
@@ -462,14 +462,14 @@ fn shot_capture(
         .is_some_and(|altar| assets.is_loaded_with_dependencies(altar.0.id()));
     let mesh_count = meshes.iter().len();
     if mesh_count >= 8 && shot.meshes_at.is_none() {
-        info!("PDDL: sahnede {mesh_count} mesh var, gölgelendiriciler bekleniyor");
+        info!("NECROM: sahnede {mesh_count} mesh var, gölgelendiriciler bekleniyor");
         shot.meshes_at = Some(elapsed);
     }
     // Soğuk RADV önbelleğinde PBR gölgelendiricisi birkaç saniye sürer. Erken
     // çekim yalnız temizleme rengini kaydeder; HUD o sırada zaten görünür.
     let settled = shot.meshes_at.is_some_and(|seen| elapsed > seen + 12.0);
     if !shot.requested && ready && settled {
-        info!("PDDL: çekim, {mesh_count} mesh, {elapsed:.1} sn");
+        info!("NECROM: çekim, {mesh_count} mesh, {elapsed:.1} sn");
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
@@ -481,7 +481,7 @@ fn shot_capture(
     }
     if elapsed > 40.0 {
         if !shot.requested {
-            warn!("PDDL_SHOT: hazır değil (mesh {mesh_count}, altar {ready})");
+            warn!("NECROM_SHOT: hazır değil (mesh {mesh_count}, altar {ready})");
         }
         commands.write_message(AppExit::Success);
     }

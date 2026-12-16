@@ -1,8 +1,8 @@
-//! Arka plan müziği, mahzen uğultusu, zar atış ve düşüş sesleri. `PDDL_MUTE=1` veya ekran görüntüsü hepsini keser.
+//! Arka plan müziği, mahzen uğultusu, zar atış ve düşüş sesleri. `NECROM_MUTE=1` veya ekran görüntüsü hepsini keser.
 
 use bevy::audio::{AudioPlayer, PlaybackSettings, Volume};
 use bevy::prelude::*;
-use pddl_rules::{AfterRoll, Phase};
+use necrom_rules::{AfterRoll, Phase};
 
 use crate::RunState;
 

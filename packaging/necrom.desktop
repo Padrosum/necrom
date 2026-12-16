@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=PDDL
-GenericName=Padros' Demonic Dice Land
+Name=Necrom
+GenericName=Korku zar düellosu
 Comment=PS2 görünümlü korku zar düellosu
-Exec=pddl
-Icon=pddl
+Exec=necrom
+Icon=necrom
 Categories=Game;BoardGame;
 Terminal=false

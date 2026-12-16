@@ -7,7 +7,7 @@
 
 use bevy::audio::{AudioPlayer, PlaybackSettings, Volume};
 use bevy::prelude::*;
-use pddl_rules::{AfterRoll, Outcome, Phase};
+use necrom_rules::{AfterRoll, Outcome, Phase};
 
 use crate::ps2::Ps2Fx;
 use crate::sound::AudioBook;
@@ -38,7 +38,7 @@ pub struct Dread {
     anticipation: f32,
     impact_played: bool,
     pact_boost: f32,
-    /// Ekran görüntüsü için sabitlenmiş tepe korku modu (`PDDL_SHOT_SCENE=scare`).
+    /// Ekran görüntüsü için sabitlenmiş tepe korku modu (`NECROM_SHOT_SCENE=scare`).
     frozen_shot: bool,
     scare_rev: u64,
     /// İblis düelloyu kaybetti: geri sıçrar, kolları savrulur.
@@ -192,7 +192,7 @@ pub struct Joint {
 }
 
 /// Sakin mod: kamera sarsıntısı, nefes salınımı, ani baş seğirmesi, negatif flaş
-/// ve mum sönmeleri kapanır. Menüden R ile ya da `PDDL_CALM=1` ile açılır.
+/// ve mum sönmeleri kapanır. Menüden R ile ya da `NECROM_CALM=1` ile açılır.
 #[derive(Resource)]
 pub struct Comfort {
     pub calm: bool,
@@ -200,7 +200,7 @@ pub struct Comfort {
 
 impl Default for Comfort {
     fn default() -> Self {
-        Self { calm: std::env::var("PDDL_CALM").is_ok_and(|v| v == "1") }
+        Self { calm: std::env::var("NECROM_CALM").is_ok_and(|v| v == "1") }
     }
 }
 

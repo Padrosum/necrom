@@ -9,7 +9,7 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::{observe, Activate, Button};
-use pddl_rules::{
+use necrom_rules::{
     GemDrop, Outcome, Phase, GREED_MAX, GREED_PRICES, ITEMS, MAX_HEALTH_CAP, POINTS_MAX,
     POINTS_PRICES, ROUNDS_TO_WIN, SKINS, TUTORIAL_STEPS,
 };
@@ -273,8 +273,8 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
                     ..default()
                 })
                 .with_children(|top| {
-                    top.spawn(display(fonts, "PDDL", T_TITLE, BLOOD));
-                    top.spawn(text(fonts, "Padros' Demonic Dice Land", T_SUB, BONE, true));
+                    top.spawn(display(fonts, "NECROM", T_TITLE, BLOOD));
+                    top.spawn(text(fonts, "Korku zar düellosu", T_SUB, BONE, true));
                     top.spawn(prose(fonts, &run.line, ASH, false));
 
                     // Kalıcı elmas ve zar durumu şeridi
@@ -492,10 +492,10 @@ fn market(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) 
                 };
                 panel.spawn(prose(fonts, note, ASH, false));
                 for (index, item) in ITEMS.iter().enumerate() {
-                    let price = pddl_rules::item_price(*item, run.stage);
+                    let price = necrom_rules::item_price(*item, run.stage);
                     let blocked = match item.id {
-                        pddl_rules::ItemId::Blood | pddl_rules::ItemId::Elixir => run.health >= run.max_health,
-                        pddl_rules::ItemId::Heart => run.max_health >= MAX_HEALTH_CAP,
+                        necrom_rules::ItemId::Blood | necrom_rules::ItemId::Elixir => run.health >= run.max_health,
+                        necrom_rules::ItemId::Heart => run.max_health >= MAX_HEALTH_CAP,
                     };
                     let ok = run.gold >= price && !blocked;
                     let price_text = if blocked {

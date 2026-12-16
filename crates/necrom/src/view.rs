@@ -7,7 +7,7 @@ use std::path::Path;
 use bevy::camera::Exposure;
 use bevy::pbr::FogFalloff;
 use bevy::prelude::*;
-use pddl_rules::{EnemyId, Phase};
+use necrom_rules::{EnemyId, Phase};
 use serde::Deserialize;
 
 use crate::horror::{CamRest, Dread};
@@ -300,7 +300,7 @@ pub fn sync_cast(
     player_dice: Query<Entity, With<PlayerDie>>,
 ) {
     let demon_id = shown_demon(&run);
-    let foe = pddl_rules::enemy(demon_id);
+    let foe = necrom_rules::enemy(demon_id);
     let enemy_key = format!("d{}", foe.sides);
     let player_key = player_key(&table, &run);
 
@@ -521,7 +521,7 @@ pub fn rest_faces(
         transform.rotation = player_face;
     }
     let foe = shown_demon(&run);
-    let key = format!("d{}", pddl_rules::enemy(foe).sides);
+    let key = format!("d{}", necrom_rules::enemy(foe).sides);
     let face = table.dice[&key].faces[0];
     for mut transform in &mut enemy {
         transform.rotation = face;
