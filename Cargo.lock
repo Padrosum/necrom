@@ -2128,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "calloop-wayland-source"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95a66a987056935f7efce4ab5668920b5d0dac4a7c99991a67395f13702ddd20"
 dependencies = [
@@ -4381,7 +4381,7 @@ dependencies = [
 
 [[package]]
 name = "necrom"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bevy",
  "necrom-rules",
@@ -4391,7 +4391,7 @@ dependencies = [
 
 [[package]]
 name = "necrom-android"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bevy",
  "necrom",
@@ -4399,7 +4399,7 @@ dependencies = [
 
 [[package]]
 name = "necrom-rules"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "percent-encoding"
