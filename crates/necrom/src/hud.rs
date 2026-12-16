@@ -8,6 +8,7 @@
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
+use bevy::window::PrimaryWindow;
 use bevy::ui_widgets::{observe, Activate, Button};
 use necrom_rules::{
     GemDrop, Outcome, Phase, GREED_MAX, GREED_PRICES, ITEMS, MAX_HEALTH_CAP, POINTS_MAX,
@@ -80,6 +81,19 @@ const T_HEAD: f32 = 28.0;
 const T_NUM: f32 = 36.0;
 const T_TITLE: f32 = 84.0;
 
+/// Kısa ekranda gövde yazısı çarpanı.
+const TEXT_BOOST: f32 = 1.15;
+/// Masaüstü düzeninin tasarım yüksekliği; `UiScale` buna göre.
+const DESIGN_H: f32 = 900.0;
+/// Kısa ekran (telefon yatay) düzeninin tasarım yüksekliği.
+const COMPACT_H: f32 = 520.0;
+/// Mantıksal yükseklik bunun altındaysa kısa düzen.
+const COMPACT_BELOW: f32 = 600.0;
+/// Dokunma hedefi, mantıksal piksel (Android yönergesi 48 dp).
+const TOUCH_DP: f32 = 48.0;
+/// Ekran değişiminde arayüzün kayarak girme süresi.
+const ENTER_SECS: f32 = 0.22;
+
 const PAGES: [(&str, &str); 5] = [
     (
         "Harabe",
@@ -136,17 +150,58 @@ pub(crate) enum BtnStyle {
     Off,
 }
 
+/// Yazı tipleri ve düzen kipi: her ekran kurucusu bunu alır.
 #[derive(Resource)]
 pub struct Fonts {
     regular: Handle<Font>,
     bold: Handle<Font>,
     display: Handle<Font>,
+    /// Dokunmatik: tuş ipuçları gizli, hover rengi yok, düğmeler parmak boyu.
+    touch: bool,
+    /// Kısa ekran (telefon yatay): sıkı düzen, büyük gövde yazısı.
+    compact: bool,
+    /// Düğme en küçük yüksekliği, tasarım pikseli.
+    tap: f32,
 }
 
 #[derive(Resource)]
 pub(crate) struct HudGen {
     revision: u64,
+    screen: Option<Screen>,
 }
+
+/// Geçiş için ekran kimliği: oyun içi evreler tek ekran sayılır.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Screen {
+    Menu,
+    Tutorial,
+    Market,
+    Shop,
+    Dead,
+    Play,
+}
+
+impl Screen {
+    fn of(phase: Phase) -> Self {
+        match phase {
+            Phase::Menu => Screen::Menu,
+            Phase::Tutorial => Screen::Tutorial,
+            Phase::Market => Screen::Market,
+            Phase::Shop => Screen::Shop,
+            Phase::Dead => Screen::Dead,
+            _ => Screen::Play,
+        }
+    }
+}
+
+/// Yeni ekran aşağıdan hafifçe kayarak oturur.
+#[derive(Component)]
+pub(crate) struct Enter {
+    t: f32,
+}
+
+/// Android'de tarayıcı açılamaz ve uygulamadan çıkış sistemin işi.
+const DESKTOP: bool = !cfg!(target_os = "android");
 
 #[derive(Component)]
 pub(crate) struct HudRoot;
@@ -156,8 +211,64 @@ pub fn load_fonts(mut commands: Commands, assets: Res<AssetServer>) {
         regular: assets.load("fonts/NotoSans-Regular.ttf"),
         bold: assets.load("fonts/NotoSans-Bold.ttf"),
         display: assets.load("fonts/NotoSerifDisplay-Black.ttf"),
+        touch: cfg!(target_os = "android") || std::env::var("NECROM_TOUCH").is_ok_and(|v| v == "1"),
+        compact: false,
+        tap: 46.0,
     });
-    commands.insert_resource(HudGen { revision: 0 });
+    commands.insert_resource(HudGen { revision: 0, screen: None });
+}
+
+/// Pencereye göre ölçek ve düzen kipi. Kip değişince arayüz yeniden kurulur;
+/// ölçek yalnız değişince yazılır, yoksa Bevy her kare düzeni baştan hesaplar.
+pub fn fit_ui(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut scale: ResMut<UiScale>,
+    fonts: Option<ResMut<Fonts>>,
+    drawn: Option<ResMut<HudGen>>,
+) {
+    let (Ok(window), Some(mut fonts), Some(mut drawn)) = (windows.single(), fonts, drawn) else {
+        return;
+    };
+    let height = window.height();
+    if height < 1.0 {
+        return;
+    }
+    let compact = height < COMPACT_BELOW || std::env::var("NECROM_COMPACT").is_ok_and(|v| v == "1");
+    let next = if compact {
+        (height / COMPACT_H).min(1.2)
+    } else {
+        (height / DESIGN_H).clamp(0.55, 2.2)
+    };
+    if (scale.0 - next).abs() > 1e-4 {
+        scale.0 = next;
+    }
+    // 48 dp parmak hedefi tasarım pikseline çevrilir; çok kısa ekranda düzen taşmasın diye tavanlı.
+    let tap = if fonts.touch { (TOUCH_DP / next).clamp(46.0, 64.0).round() } else { 46.0 };
+    if fonts.compact != compact || fonts.tap != tap {
+        fonts.compact = compact;
+        fonts.tap = tap;
+        drawn.revision = u64::MAX;
+    }
+}
+
+/// Giriş kayması: kısa, yumuşak duruşlu.
+pub fn enter_motion(
+    mut commands: Commands,
+    time: Res<Time>,
+    comfort: Res<Comfort>,
+    mut nodes: Query<(Entity, &mut Enter, &mut UiTransform)>,
+) {
+    for (entity, mut enter, mut transform) in &mut nodes {
+        enter.t += time.delta_secs() / ENTER_SECS;
+        let k = enter.t.min(1.0);
+        let ease = 1.0 - (1.0 - k).powi(3);
+        let lift = if comfort.calm { 6.0 } else { 14.0 };
+        transform.translation = Val2::px(0.0, lift * (1.0 - ease));
+        if k >= 1.0 {
+            transform.translation = Val2::ZERO;
+            commands.entity(entity).remove::<Enter>();
+        }
+    }
 }
 
 pub fn rebuild(
@@ -179,6 +290,9 @@ pub fn rebuild(
         commands.entity(entity).despawn();
     }
     drawn.revision = run.revision;
+    let screen = Screen::of(run.phase);
+    let entering = drawn.screen != Some(screen);
+    drawn.screen = Some(screen);
 
     let initial_vis = if dread.hide_hud() {
         Visibility::Hidden
@@ -186,8 +300,7 @@ pub fn rebuild(
         Visibility::Inherited
     };
 
-    let root = commands
-        .spawn((
+    let mut root = commands.spawn((
             HudRoot,
             initial_vis,
             Node {
@@ -199,8 +312,11 @@ pub fn rebuild(
                 should_block_lower: false,
                 is_hoverable: false,
             },
-        ))
-        .id();
+        ));
+    if entering {
+        root.insert((Enter { t: 0.0 }, UiTransform::from_translation(Val2::px(0.0, 14.0))));
+    }
+    let root = root.id();
 
     match run.phase {
         Phase::Menu => menu(&mut commands, root, &fonts, &run, comfort.calm),
@@ -247,6 +363,7 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
         format!("{} ({})", skin.name, perk_parts.join(", "))
     };
 
+    let tight = fonts.compact;
     commands.entity(root).with_children(|parent| {
         parent
             .spawn((
@@ -254,13 +371,13 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
                 BorderColor::all(BLOOD),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(36.0),
-                    bottom: px(36.0),
-                    left: px(40.0),
-                    width: px(396.0),
+                    top: px(if tight { S4 } else { 36.0 }),
+                    bottom: px(if tight { S4 } else { 36.0 }),
+                    left: px(if tight { S6 } else { 40.0 }),
+                    width: px(if tight { 500.0 } else { 396.0 }),
                     flex_direction: FlexDirection::Column,
                     justify_content: JustifyContent::SpaceBetween,
-                    padding: UiRect::all(px(S6)),
+                    padding: UiRect::all(px(if tight { S5 } else { S6 })),
                     border: UiRect::left(px(3.0)),
                     ..default()
                 },
@@ -269,11 +386,11 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
                 // Üst: başlık kilidi ve kalıcı kasa özeti
                 rail.spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(S2),
+                    row_gap: px(if tight { S1 } else { S2 }),
                     ..default()
                 })
                 .with_children(|top| {
-                    top.spawn(display(fonts, "NECROM", T_TITLE, BLOOD));
+                    top.spawn(display(fonts, "NECROM", if tight { 58.0 } else { T_TITLE }, BLOOD));
                     top.spawn(text(fonts, "Korku zar düellosu", T_SUB, BONE, true));
                     top.spawn(prose(fonts, &run.line, ASH, false));
 
@@ -282,8 +399,8 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
                         BackgroundColor(CHIP_BG),
                         BorderColor::all(GEM_DIM),
                         Node {
-                            margin: UiRect::top(px(S3)),
-                            padding: UiRect::axes(px(S3), px(S3)),
+                            margin: UiRect::top(px(if tight { S2 } else { S3 })),
+                            padding: UiRect::axes(px(S3), px(if tight { S2 } else { S3 })),
                             border: UiRect::left(px(2.0)),
                             flex_direction: FlexDirection::Row,
                             justify_content: JustifyContent::SpaceBetween,
@@ -297,7 +414,7 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
                     });
                 });
 
-                // Orta: ana eylem yığını
+                // Orta: ana eylem yığını. Kısa ekranda ikincil düğmeler yan yana.
                 rail.spawn(Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Stretch,
@@ -313,31 +430,34 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
                         BtnStyle::Primary,
                         true,
                     ));
-                    nav.spawn(styled_button(
-                        fonts,
-                        Some("S"),
-                        "Mağaza",
-                        UiIntent::Shop,
-                        BtnStyle::Gem,
-                        false,
-                    ));
-                    nav.spawn(styled_button(
-                        fonts,
-                        Some("H"),
-                        "Nasıl oynanır",
-                        UiIntent::Help,
-                        BtnStyle::Normal,
-                        false,
-                    ));
-                    let calm_label = if calm { "Sakin mod: açık" } else { "Sakin mod: kapalı" };
-                    nav.spawn(styled_button(
-                        fonts,
-                        Some("R"),
-                        calm_label,
-                        UiIntent::Calm,
-                        BtnStyle::Normal,
-                        false,
-                    ));
+                    let calm_label = match (calm, tight) {
+                        (true, true) => "Sakin: açık",
+                        (false, true) => "Sakin: kapalı",
+                        (true, false) => "Sakin mod: açık",
+                        (false, false) => "Sakin mod: kapalı",
+                    };
+                    let help_label = if tight { "Kurallar" } else { "Nasıl oynanır" };
+                    let secondary = [
+                        ("S", "Mağaza", UiIntent::Shop, BtnStyle::Gem),
+                        ("H", help_label, UiIntent::Help, BtnStyle::Normal),
+                        ("R", calm_label, UiIntent::Calm, BtnStyle::Normal),
+                    ];
+                    if tight {
+                        nav.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            column_gap: px(S2),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            for (key, label, intent, style) in secondary {
+                                row.spawn(styled_button(fonts, Some(key), label, intent, style, true));
+                            }
+                        });
+                    } else {
+                        for (key, label, intent, style) in secondary {
+                            nav.spawn(styled_button(fonts, Some(key), label, intent, style, false));
+                        }
+                    }
                 });
 
                 // Alt: destek ve çıkış yan yana + sade bağlantı
@@ -348,16 +468,21 @@ fn menu(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState, ca
                 })
                 .with_children(|foot| {
                     foot.spawn(hairline());
-                    foot.spawn(Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: px(S2),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        row.spawn(compact_button(fonts, Some("B"), "Destek ol", UiIntent::Donate));
-                        row.spawn(compact_button(fonts, Some("Q"), "Çık", UiIntent::Quit));
-                    });
-                    foot.spawn(text(fonts, crate::DONATE_URL, T_MICRO, DIM, false));
+                    // Android'de tarayıcı açılmaz, çıkış da sistemin: yalnız adres kalır.
+                    if DESKTOP {
+                        foot.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            column_gap: px(S2),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(compact_button(fonts, Some("B"), "Destek ol", UiIntent::Donate));
+                            row.spawn(compact_button(fonts, Some("Q"), "Çık", UiIntent::Quit));
+                        });
+                        foot.spawn(text(fonts, crate::DONATE_URL, T_MICRO, DIM, false));
+                    } else {
+                        foot.spawn(text(fonts, format!("Destek: {}", crate::DONATE_URL), T_MICRO, ASH, false));
+                    }
                 });
             });
     });
@@ -373,7 +498,7 @@ fn tutorial(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
                 BorderColor::all(SCAB_BRIGHT),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: percent(14),
+                    top: if fonts.compact { px(S4) } else { percent(14) },
                     left: percent(50),
                     margin: UiRect::left(px(-(MEASURE / 2.0 + S8))),
                     width: px(MEASURE + 2.0 * S8),
@@ -452,7 +577,7 @@ fn market(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) 
                 BorderColor::all(GOLD),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: percent(10),
+                    top: if fonts.compact { px(S4) } else { percent(10) },
                     left: percent(50),
                     margin: UiRect::left(px(-320.0)),
                     width: px(640.0),
@@ -534,6 +659,8 @@ fn market(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) 
 
 /// Mağaza: soğuk elmas sandığı. Üstte 2 kalıcı güç yan yana, altta 5 zar tasarımı.
 fn shop(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
+    // Kısa ekranda Kapat başlığa çıkar, panel genişler, zar tasarımları iki sütun olur.
+    let tight = fonts.compact;
     commands.entity(root).with_children(|parent| {
         parent
             .spawn((
@@ -541,13 +668,13 @@ fn shop(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
                 BorderColor::all(GEM),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: percent(5),
+                    top: if tight { px(S3) } else { percent(5) },
                     left: percent(50),
-                    margin: UiRect::left(px(-380.0)),
-                    width: px(760.0),
+                    margin: UiRect::left(px(if tight { -440.0 } else { -380.0 })),
+                    width: px(if tight { 880.0 } else { 760.0 }),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(S3),
-                    padding: UiRect::all(px(S6)),
+                    row_gap: px(if tight { S2 } else { S3 }),
+                    padding: UiRect::axes(px(if tight { S5 } else { S6 }), px(if tight { S3 } else { S6 })),
                     border: UiRect::left(px(3.0)),
                     ..default()
                 },
@@ -563,7 +690,25 @@ fn shop(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
                     })
                     .with_children(|row| {
                         row.spawn(display(fonts, "Mağaza", T_HEAD + 4.0, BONE));
-                        row.spawn(text(fonts, format!("{} elmas", run.meta.gems), T_SUB + 2.0, GEM, true));
+                        row.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: px(S4),
+                            ..default()
+                        })
+                        .with_children(|right| {
+                            right.spawn(text(fonts, format!("{} elmas", run.meta.gems), T_SUB + 2.0, GEM, true));
+                            if tight {
+                                right.spawn(styled_button(
+                                    fonts,
+                                    Some("Esc"),
+                                    "Kapat",
+                                    UiIntent::Close,
+                                    BtnStyle::Normal,
+                                    false,
+                                ));
+                            }
+                        });
                     });
                 panel.spawn(hairline());
                 if !run.shop_line.is_empty() {
@@ -571,7 +716,10 @@ fn shop(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
                 }
 
                 // Bölüm 1: Kalıcı güçler (yan yana iki kart)
-                panel.spawn(text(fonts, "KALICI GÜÇLER", T_MICRO, GEM, true));
+                // Kısa ekranda bölüm başlıkları yer kaplamasın: kart renkleri zaten ayırıyor.
+                if !tight {
+                    panel.spawn(text(fonts, "KALICI GÜÇLER", T_MICRO, GEM, true));
+                }
                 panel
                     .spawn(Node {
                         flex_direction: FlexDirection::Row,
@@ -635,14 +783,46 @@ fn shop(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
                     });
 
                 // Bölüm 2: Zar tasarımları
-                panel.spawn(Node {
-                    margin: UiRect::top(px(S1)),
-                    ..default()
-                })
-                .with_children(|hdr| {
-                    hdr.spawn(text(fonts, "ZAR TASARIMLARI", T_MICRO, ASH, true));
-                });
+                if !tight {
+                    panel.spawn(Node {
+                        margin: UiRect::top(px(S1)),
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn(text(fonts, "ZAR TASARIMLARI", T_MICRO, ASH, true));
+                    });
+                }
 
+                let skin_rows: Vec<_> = SKINS
+                    .iter()
+                    .enumerate()
+                    .map(|(index, skin)| {
+                        let owned = run.meta.owned & (1u32 << index) != 0;
+                        let active = run.meta.active == index as u8;
+                        let (price_text, price_color, style) = if active {
+                            ("Etkin".to_string(), GEM, BtnStyle::Off)
+                        } else if owned {
+                            ("Ele al".to_string(), BONE, BtnStyle::Normal)
+                        } else if run.meta.gems >= skin.price {
+                            (format!("{} elmas", skin.price), GEM, BtnStyle::Gem)
+                        } else {
+                            (format!("{} elmas", skin.price), DIM, BtnStyle::Off)
+                        };
+                        item_row(
+                            fonts,
+                            index + 2,
+                            skin.name,
+                            skin.blurb,
+                            &price_text,
+                            price_color,
+                            style,
+                            UiIntent::ShopBuy(index as u8 + 2),
+                        )
+                    })
+                    .collect();
+                // Kısa ekranda ikişerli satırlar. flex_wrap kullanılmaz: Taffy sarmalı
+                // satırda metni en dar genişlikte ölçüp panelde boşluk bırakıyor.
+                let per_row = if tight { 2 } else { 1 };
                 panel
                     .spawn(Node {
                         flex_direction: FlexDirection::Column,
@@ -650,31 +830,34 @@ fn shop(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
                         ..default()
                     })
                     .with_children(|list| {
-                        for (index, skin) in SKINS.iter().enumerate() {
-                            let owned = run.meta.owned & (1u32 << index) != 0;
-                            let active = run.meta.active == index as u8;
-                            let (price_text, price_color, style) = if active {
-                                ("Etkin".to_string(), GEM, BtnStyle::Off)
-                            } else if owned {
-                                ("Ele al".to_string(), BONE, BtnStyle::Normal)
-                            } else if run.meta.gems >= skin.price {
-                                (format!("{} elmas", skin.price), GEM, BtnStyle::Gem)
-                            } else {
-                                (format!("{} elmas", skin.price), DIM, BtnStyle::Off)
-                            };
-                            list.spawn(item_row(
-                                fonts,
-                                index + 2,
-                                skin.name,
-                                skin.blurb,
-                                &price_text,
-                                price_color,
-                                style,
-                                UiIntent::ShopBuy(index as u8 + 2),
-                            ));
+                        let mut rows = skin_rows.into_iter().peekable();
+                        while rows.peek().is_some() {
+                            list.spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                column_gap: px(S2),
+                                ..default()
+                            })
+                            .with_children(|line| {
+                                for _ in 0..per_row {
+                                    let mut cell = line.spawn(Node {
+                                        flex_grow: 1.0,
+                                        flex_basis: px(0.0),
+                                        flex_direction: FlexDirection::Column,
+                                        ..default()
+                                    });
+                                    if let Some(row) = rows.next() {
+                                        cell.with_children(|c| {
+                                            c.spawn(row);
+                                        });
+                                    }
+                                }
+                            });
                         }
                     });
 
+                if tight {
+                    return;
+                }
                 panel
                     .spawn(Node { margin: UiRect::top(px(S1)), ..default() })
                     .with_children(|row| {
@@ -700,20 +883,20 @@ fn dead(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState) {
                 BorderColor::all(BLOOD),
                 Node {
                     position_type: PositionType::Absolute,
-                    bottom: px(32.0),
+                    bottom: px(if fonts.compact { S3 } else { 32.0 }),
                     left: percent(50),
                     margin: UiRect::left(px(-340.0)),
                     width: px(680.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: px(S4),
-                    padding: UiRect::axes(px(S8), px(S6)),
+                    row_gap: px(if fonts.compact { S3 } else { S4 }),
+                    padding: UiRect::axes(px(S8), px(if fonts.compact { S4 } else { S6 })),
                     border: UiRect::top(px(3.0)),
                     ..default()
                 },
             ))
             .with_children(|card| {
-                card.spawn(display(fonts, "İniş bitti", T_HEAD + 18.0, BLOOD));
+                card.spawn(display(fonts, "İniş bitti", if fonts.compact { T_HEAD + 8.0 } else { T_HEAD + 18.0 }, BLOOD));
                 card.spawn(prose(fonts, &run.line, BONE, true));
 
                 // 3 sütunlu iniş özeti
@@ -808,6 +991,9 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
     };
 
     let scores = faces(run, enemy_bonus);
+    let tight = fonts.compact;
+    let edge = if tight { S3 } else { S5 };
+    let slot_w = if tight { 150.0 } else { 185.0 };
     let player_won_round = run.combat.outcome == Some(Outcome::Player);
     let enemy_won_round = run.combat.outcome == Some(Outcome::Enemy);
 
@@ -820,8 +1006,8 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
                 BorderColor::all(foe_edge),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(S5),
-                    left: px(S5),
+                    top: px(edge),
+                    left: px(edge),
                     min_width: px(290.0),
                     max_width: px(370.0),
                     flex_direction: FlexDirection::Column,
@@ -855,7 +1041,10 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
                             children![text(fonts, enemy_die_label.clone(), T_SMALL, chip_color, true)],
                         ));
                     });
-                plaque.spawn(text(fonts, foe.blurb, T_MICRO, ASH, false));
+                // Kısa ekranda masa görünür kalsın: iblis künyesi yalnız ad ve zar.
+                if !tight {
+                    plaque.spawn(text(fonts, foe.blurb, T_MICRO, ASH, false));
+                }
                 plaque.spawn(hairline());
                 plaque
                     .spawn(Node {
@@ -892,8 +1081,8 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
                 BorderColor::all(GOLD_DIM),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(S5),
-                    right: px(S5),
+                    top: px(edge),
+                    right: px(edge),
                     min_width: px(290.0),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(S1 + 2.0),
@@ -991,22 +1180,22 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
                 BorderColor::all(if run.combat.blood_pact { BLOOD } else { SCAB }),
                 Node {
                     position_type: PositionType::Absolute,
-                    bottom: px(S4),
-                    left: px(S5),
-                    right: px(S5),
+                    bottom: px(if tight { S2 } else { S4 }),
+                    left: px(edge),
+                    right: px(edge),
                     flex_direction: FlexDirection::Row,
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
-                    column_gap: px(S4),
-                    padding: UiRect::axes(px(S6), px(S3 + 2.0)),
+                    column_gap: px(if tight { S3 } else { S4 }),
+                    padding: UiRect::axes(px(if tight { S4 } else { S6 }), px(if tight { S2 } else { S3 + 2.0 })),
                     border: UiRect::top(px(2.0)),
                     ..default()
                 },
             ))
             .with_children(|band| {
-                // Sol skor kutusu: Oyuncu (DÜZELTİLDİ: player_total gösterir!)
+                // Sol skor kutusu: oyuncunun toplamı
                 band.spawn(Node {
-                    width: px(185.0),
+                    width: px(slot_w),
                     justify_content: JustifyContent::FlexStart,
                     ..default()
                 })
@@ -1041,9 +1230,11 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
                         mid.spawn(gem_drop_ribbon(fonts, drop));
                     }
 
+                    // Kısa ekranda sarmalama yok: Taffy düğmeleri gereksiz yere alt satıra
+                    // atıp şeridi ekrandan taşırıyordu; dört düğme tek satıra sığar.
                     mid.spawn(Node {
                         flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
+                        flex_wrap: if tight { FlexWrap::NoWrap } else { FlexWrap::Wrap },
                         justify_content: JustifyContent::Center,
                         column_gap: px(S2 + 2.0),
                         row_gap: px(S2),
@@ -1103,7 +1294,7 @@ fn play_hud(commands: &mut Commands, root: Entity, fonts: &Fonts, run: &RunState
 
                 // Sağ skor kutusu: İblis
                 band.spawn(Node {
-                    width: px(185.0),
+                    width: px(slot_w),
                     justify_content: JustifyContent::FlexEnd,
                     ..default()
                 })
@@ -1223,7 +1414,7 @@ fn score_card(
         col.spawn(text(fonts, who, T_MICRO, ASH, false));
         col.spawn((
             Text::new(value.to_string()),
-            font(&fonts.display, T_NUM),
+            font(fonts, &fonts.display, T_NUM),
             TextColor(num_color),
         ));
         if let Some(d) = detail {
@@ -1281,9 +1472,15 @@ fn hearts(health: u8, max: u8) -> impl Bundle {
     marks(max, health, 14.0, true, BLOOD)
 }
 
-fn font(handle: &Handle<Font>, size: f32) -> TextFont {
+/// Kısa ekranda gövde ve dipnot yazıları büyür; başlıklar zaten iri.
+fn font(fonts: &Fonts, face: &Handle<Font>, size: f32) -> TextFont {
+    let size = if fonts.compact && size < T_HEAD {
+        (size * TEXT_BOOST).round()
+    } else {
+        size
+    };
     TextFont {
-        font: handle.clone().into(),
+        font: face.clone().into(),
         font_size: FontSize::Px(size),
         ..default()
     }
@@ -1292,7 +1489,7 @@ fn font(handle: &Handle<Font>, size: f32) -> TextFont {
 fn display(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (
         Text::new(value.into()),
-        font(&fonts.display, size),
+        font(fonts, &fonts.display, size),
         TextColor(color),
         TextLayout::no_wrap(),
     )
@@ -1301,26 +1498,33 @@ fn display(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color) -> 
 fn text(fonts: &Fonts, value: impl Into<String>, size: f32, color: Color, bold: bool) -> impl Bundle {
     (
         Text::new(value.into()),
-        font(if bold { &fonts.bold } else { &fonts.regular }, size),
+        font(fonts, if bold { &fonts.bold } else { &fonts.regular }, size),
         TextColor(color),
     )
 }
 
+/// Gövde paragrafı. Satır uzunluğu MEASURE ile sınırlı; kısa düzende sınır
+/// yok, metin kabının genişliğinde kırılır. (Büyütülmüş yazıyla `max_width`
+/// birlikte olunca Bevy metni en dar genişlikte ölçüp altında boşluk bırakıyor.)
 fn prose(fonts: &Fonts, value: impl Into<String>, color: Color, centered: bool) -> impl Bundle {
     (
         Text::new(value.into()),
-        font(&fonts.regular, T_BODY),
+        font(fonts, &fonts.regular, T_BODY),
         TextColor(color),
         TextLayout::justify(if centered { Justify::Center } else { Justify::Left }),
         Node {
-            max_width: px(MEASURE),
+            max_width: if fonts.compact { Val::Auto } else { px(MEASURE) },
             ..default()
         },
     )
 }
 
-fn keycap(regular: Handle<Font>, key: String, edge: Color) -> impl Bundle {
-    (
+/// Klavye ipucu. Dokunmatik ekranda tuş yok: boş döner, düğme yalnız etiket taşır.
+fn keycap(fonts: &Fonts, key: String, edge: Color) -> Vec<impl Bundle + use<>> {
+    if fonts.touch {
+        return Vec::new();
+    }
+    vec![(
         Node {
             padding: UiRect::axes(px(S2 - 2.0), px(1.0)),
             border: UiRect::all(px(1.0)),
@@ -1328,8 +1532,8 @@ fn keycap(regular: Handle<Font>, key: String, edge: Color) -> impl Bundle {
             ..default()
         },
         BorderColor::all(edge),
-        children![(Text::new(key), font(&regular, T_MICRO), TextColor(ASH))],
-    )
+        children![(Text::new(key), font(fonts, &fonts.regular, T_MICRO), TextColor(ASH))],
+    )]
 }
 
 fn style_palette(style: BtnStyle) -> (Color, Color, Color) {
@@ -1353,10 +1557,7 @@ fn styled_button(
     let label = label.into();
     let (fill, edge, text_c) = style_palette(style);
     let cap_edge = if style == BtnStyle::Gem { GEM_DIM } else { DIM };
-    let caps: Vec<_> = key
-        .map(|k| keycap(fonts.regular.clone(), k.to_string(), cap_edge))
-        .into_iter()
-        .collect();
+    let caps = key.map(|k| keycap(fonts, k.to_string(), cap_edge)).unwrap_or_default();
     (
         Button,
         Click(intent),
@@ -1364,7 +1565,9 @@ fn styled_button(
         Hovered::default(),
         Node {
             min_width: px(if stretch { 0.0 } else if style == BtnStyle::Primary { 172.0 } else { 138.0 }),
-            min_height: px(46.0),
+            // Gerilen düğme satırda kalan yeri paylaşır.
+            flex_grow: if stretch { 1.0 } else { 0.0 },
+            min_height: px(fonts.tap),
             padding: UiRect::axes(px(S4), px(S2)),
             column_gap: px(S2 + 2.0),
             border: UiRect::all(px(1.0)),
@@ -1379,7 +1582,7 @@ fn styled_button(
             SpawnIter(caps.into_iter()),
             Spawn((
                 Text::new(label),
-                font(&fonts.bold, T_BODY),
+                font(fonts, &fonts.bold, T_BODY),
                 TextColor(text_c),
                 TextLayout::no_wrap(),
             )),
@@ -1389,10 +1592,7 @@ fn styled_button(
 }
 
 fn compact_button(fonts: &Fonts, key: Option<&str>, label: &str, intent: UiIntent) -> impl Bundle {
-    let caps: Vec<_> = key
-        .map(|k| keycap(fonts.regular.clone(), k.to_string(), DIM))
-        .into_iter()
-        .collect();
+    let caps = key.map(|k| keycap(fonts, k.to_string(), DIM)).unwrap_or_default();
     (
         Button,
         Click(intent),
@@ -1400,7 +1600,7 @@ fn compact_button(fonts: &Fonts, key: Option<&str>, label: &str, intent: UiInten
         Hovered::default(),
         Node {
             flex_grow: 1.0,
-            min_height: px(40.0),
+            min_height: px(fonts.tap - 6.0),
             padding: UiRect::axes(px(S3), px(S2)),
             column_gap: px(S2),
             border: UiRect::all(px(1.0)),
@@ -1415,7 +1615,7 @@ fn compact_button(fonts: &Fonts, key: Option<&str>, label: &str, intent: UiInten
             SpawnIter(caps.into_iter()),
             Spawn((
                 Text::new(label.to_string()),
-                font(&fonts.bold, T_SMALL),
+                font(fonts, &fonts.bold, T_SMALL),
                 TextColor(ASH),
                 TextLayout::no_wrap(),
             )),
@@ -1472,16 +1672,16 @@ fn upgrade_card(
                             column_gap: px(S2),
                             ..default()
                         },
-                        children![
-                            keycap(fonts.regular.clone(), key_num.to_string(), GEM_DIM),
-                            (Text::new(name.to_string()), font(&fonts.bold, T_BODY), TextColor(name_c)),
-                        ],
+                        Children::spawn((
+                            SpawnIter(keycap(fonts, key_num.to_string(), GEM_DIM).into_iter()),
+                            Spawn((Text::new(name.to_string()), font(fonts, &fonts.bold, T_BODY), TextColor(name_c))),
+                        )),
                     ),
                     marks(max_level, level, 9.0, false, GEM),
                 ],
             )),
-            Spawn((Text::new(blurb.to_string()), font(&fonts.regular, T_SMALL), TextColor(ASH))),
-            Spawn((Text::new(price_text.to_string()), font(&fonts.bold, T_BODY), TextColor(price_c))),
+            Spawn((Text::new(blurb.to_string()), font(fonts, &fonts.regular, T_SMALL), TextColor(ASH))),
+            Spawn((Text::new(price_text.to_string()), font(fonts, &fonts.bold, T_BODY), TextColor(price_c))),
         )),
         observe(on_click),
     )
@@ -1496,7 +1696,7 @@ fn item_row(
     price_c: Color,
     style: BtnStyle,
     intent: UiIntent,
-) -> impl Bundle {
+) -> impl Bundle + use<> {
     let (fill, edge, _) = style_palette(style);
     let name_c = if style == BtnStyle::Off && price_c != GEM { ASH } else { BONE };
     (
@@ -1508,6 +1708,7 @@ fn item_row(
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: px(S4),
+            min_height: px(fonts.tap),
             padding: UiRect::axes(px(S4), px(S2 + 2.0)),
             border: UiRect::all(px(1.0)),
             border_radius: BorderRadius::all(px(RADIUS)),
@@ -1516,7 +1717,7 @@ fn item_row(
         BackgroundColor(fill),
         BorderColor::all(edge),
         Children::spawn((
-            Spawn(keycap(fonts.regular.clone(), (index + 1).to_string(), DIM)),
+            SpawnIter(keycap(fonts, (index + 1).to_string(), DIM).into_iter()),
             Spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -1525,13 +1726,13 @@ fn item_row(
                     ..default()
                 },
                 children![
-                    (Text::new(name.to_string()), font(&fonts.bold, T_BODY), TextColor(name_c)),
-                    (Text::new(blurb.to_string()), font(&fonts.regular, T_MICRO), TextColor(ASH)),
+                    (Text::new(name.to_string()), font(fonts, &fonts.bold, T_BODY), TextColor(name_c)),
+                    (Text::new(blurb.to_string()), font(fonts, &fonts.regular, T_MICRO), TextColor(ASH)),
                 ],
             )),
             Spawn((
                 Text::new(price_text.to_string()),
-                font(&fonts.bold, T_BODY),
+                font(fonts, &fonts.bold, T_BODY),
                 TextColor(price_c),
                 TextLayout::no_wrap(),
             )),
@@ -1547,51 +1748,40 @@ fn on_click(activate: On<Activate>, clicks: Query<&Click>, mut commands: Command
     commands.write_message(click.0);
 }
 
-/// Düğme tarzına göre temiz imleç / dokunma geri bildirimi.
-pub fn paint_buttons(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &BtnStyle, &mut BackgroundColor), With<Button>>,
-) {
-    for (hovered, pressed, style, mut color) in &mut buttons {
-        let next = match style {
-            BtnStyle::Off => FILL_OFF,
-            BtnStyle::Normal => {
-                if pressed {
-                    FILL_DOWN
-                } else if hovered.get() {
-                    FILL_HOT
-                } else {
-                    FILL
-                }
-            }
-            BtnStyle::Primary => {
-                if pressed {
-                    HERO_DOWN
-                } else if hovered.get() {
-                    HERO_HOT
-                } else {
-                    HERO_FILL
-                }
-            }
-            BtnStyle::Gem => {
-                if pressed {
-                    GEM_DOWN
-                } else if hovered.get() {
-                    GEM_HOT
-                } else {
-                    GEM_FILL
-                }
-            }
-            BtnStyle::Pact => {
-                if pressed {
-                    PACT_DOWN
-                } else if hovered.get() {
-                    PACT_HOT
-                } else {
-                    PACT_FILL
-                }
-            }
+/// Düğme tarzına göre imleç ve dokunma geri bildirimi. Dokunmatik ekranda
+/// son dokunulan düğme "üzerinde" sayılmasın diye hover yok sayılır; basılan
+/// düğme hafifçe içe göçer. Yalnız değişen değer yazılır.
+type ButtonLook<'a> = (
+    &'a Hovered,
+    Has<Pressed>,
+    &'a BtnStyle,
+    &'a mut BackgroundColor,
+    &'a mut UiTransform,
+);
+
+pub fn paint_buttons(fonts: Option<Res<Fonts>>, mut buttons: Query<ButtonLook, With<Button>>) {
+    let touch = fonts.is_some_and(|f| f.touch);
+    for (hovered, pressed, style, mut color, mut transform) in &mut buttons {
+        let hot = hovered.get() && !touch;
+        let (base, warm, down) = match style {
+            BtnStyle::Off => (FILL_OFF, FILL_OFF, FILL_OFF),
+            BtnStyle::Normal => (FILL, FILL_HOT, FILL_DOWN),
+            BtnStyle::Primary => (HERO_FILL, HERO_HOT, HERO_DOWN),
+            BtnStyle::Gem => (GEM_FILL, GEM_HOT, GEM_DOWN),
+            BtnStyle::Pact => (PACT_FILL, PACT_HOT, PACT_DOWN),
         };
-        *color = next.into();
+        let next = if pressed {
+            down
+        } else if hot {
+            warm
+        } else {
+            base
+        };
+        color.set_if_neq(BackgroundColor(next));
+        let squeeze = if pressed && *style != BtnStyle::Off { 0.97 } else { 1.0 };
+        if transform.scale.x != squeeze {
+            transform.scale = Vec2::splat(squeeze);
+        }
     }
 }
 
