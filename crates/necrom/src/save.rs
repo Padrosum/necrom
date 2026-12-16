@@ -2,8 +2,8 @@
 //! kullanıcının veri dizininde. Bozuk ya da eksik kayıt sessizce baştan başlar;
 //! oyun asla kayıt yüzünden açılmaz.
 //!
-//! Android'de cdylib içinden yazılabilir dizin yok: kayıt şimdilik masaüstünde.
-//! (Bilgi menüde de görünür; ileride JNI ile eklenebilir.)
+//! Android'de kayıt uygulamanın iç veri dizinindedir (`files/kayit.json`);
+//! yol GameActivity'nin `AndroidApp` tanıtıcısından gelir, JNI gerekmez.
 
 use std::path::PathBuf;
 
@@ -16,10 +16,18 @@ use necrom_rules::{Meta, SKINS};
 #[derive(Resource, Default)]
 pub struct Saver {
     last: Option<u64>,
+    /// Ekran görüntüsü kipinde otopilot elması şişirir; gerçek kayda yazılmaz.
+    disabled: bool,
+}
+
+impl Saver {
+    pub fn new(disabled: bool) -> Self {
+        Self { last: None, disabled }
+    }
 }
 
 pub fn persist(run: &necrom_rules::Run, saver: &mut Saver) {
-    if saver.last == Some(run.meta_revision) {
+    if saver.disabled || saver.last == Some(run.meta_revision) {
         return;
     }
     store(&Kayit::of(&run.meta));
@@ -78,44 +86,54 @@ pub fn persist_system(run: Res<crate::RunState>, mut saver: ResMut<Saver>) {
     persist(&run, &mut saver);
 }
 
-#[cfg(target_os = "android")]
 pub fn load() -> Option<Kayit> {
-    None
-}
-
-#[cfg(target_os = "android")]
-pub fn store(_: &Kayit) {}
-
-#[cfg(not(target_os = "android"))]
-pub fn load() -> Option<Kayit> {
-    // Eski ad (pddl) altındaki kayıt varsa bir kez yeni konuma taşınır
     let new = path()?;
-    if !new.exists() && std::env::var("NECROM_SAVE").is_err() {
-        let old = new.to_string_lossy().replace("/necrom/", "/pddl/");
-        if old != new.to_string_lossy() && std::path::Path::new(&old).exists() {
-            if let Some(dir) = new.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let _ = std::fs::copy(&old, &new);
-        }
-    }
+    #[cfg(not(target_os = "android"))]
+    migrate_legacy(&new);
     let text = std::fs::read_to_string(new).ok()?;
     serde_json::from_str(&text).ok()
 }
 
+/// Eski ad (pddl) altındaki kayıt varsa bir kez yeni konuma taşınır.
 #[cfg(not(target_os = "android"))]
-pub fn store(kayit: &Kayit) {
-    let Some(dir) = path().and_then(|p| p.parent().map(PathBuf::from)) else {
-        return;
-    };
-    if std::fs::create_dir_all(&dir).is_err() {
+fn migrate_legacy(new: &std::path::Path) {
+    if new.exists() || std::env::var("NECROM_SAVE").is_ok() {
         return;
     }
-    let text = match serde_json::to_string_pretty(kayit) {
-        Ok(text) => text,
-        Err(_) => return,
+    let old = new.to_string_lossy().replace("/necrom/", "/pddl/");
+    if old != new.to_string_lossy() && std::path::Path::new(&old).exists() {
+        if let Some(dir) = new.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::copy(&old, new);
+    }
+}
+
+/// Önce geçici dosyaya yazar, sonra adını değiştirir: telefonda süreç yazma
+/// ortasında öldürülse bile eski kayıt bozulmadan kalır.
+pub fn store(kayit: &Kayit) {
+    let Some(file) = path() else {
+        return;
     };
-    let _ = std::fs::write(dir.join("kayit.json"), text);
+    let Some(dir) = file.parent() else {
+        return;
+    };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let Ok(text) = serde_json::to_string_pretty(kayit) else {
+        return;
+    };
+    let tmp = file.with_extension("json.tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, &file);
+    }
+}
+
+#[cfg(target_os = "android")]
+fn path() -> Option<PathBuf> {
+    let app = bevy::android::ANDROID_APP.get()?;
+    Some(app.internal_data_path()?.join("kayit.json"))
 }
 
 #[cfg(not(target_os = "android"))]

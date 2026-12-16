@@ -3760,6 +3760,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "necrom"
+version = "0.3.1"
+dependencies = [
+ "bevy",
+ "necrom-rules",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "necrom-android"
+version = "0.3.1"
+dependencies = [
+ "bevy",
+ "necrom",
+]
+
+[[package]]
+name = "necrom-rules"
+version = "0.3.1"
+
+[[package]]
 name = "nix"
 version = "0.31.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4378,28 +4400,6 @@ checksum = "1567535334d6ba2d3cde19221ba9a7bd0fabb3cbd99046ddfb10ae061cfcc889"
 dependencies = [
  "icu_properties",
 ]
-
-[[package]]
-name = "necrom"
-version = "0.3.1"
-dependencies = [
- "bevy",
- "necrom-rules",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "necrom-android"
-version = "0.3.1"
-dependencies = [
- "bevy",
- "necrom",
-]
-
-[[package]]
-name = "necrom-rules"
-version = "0.3.1"
 
 [[package]]
 name = "percent-encoding"

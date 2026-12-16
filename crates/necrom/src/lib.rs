@@ -25,11 +25,12 @@ mod view;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bevy::input::keyboard::Key;
 use bevy::light::GlobalAmbientLight;
 use bevy::mesh::Mesh3d;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Captured, Capturing, Screenshot};
-use bevy::window::{PresentMode, PrimaryWindow, WindowResolution};
+use bevy::window::{PresentMode, WindowResolution};
 use necrom_rules::{Phase, Run};
 
 use hud::UiIntent;
@@ -73,11 +74,7 @@ pub fn run() {
                 primary_window: Some(Window {
                     name: Some("necrom".into()),
                     title: "Necrom".into(),
-                    resolution: if shot_mode {
-                        WindowResolution::new(1280, 720)
-                    } else {
-                        WindowResolution::new(1600, 900)
-                    },
+                    resolution: window_size(shot_mode),
                     present_mode: if shot_mode || std::env::var("NECROM_NOVSYNC").is_ok() {
                         PresentMode::AutoNoVsync
                     } else {
@@ -110,7 +107,7 @@ pub fn run() {
         .insert_resource(table)
         .insert_resource(RunState(run))
         .insert_resource(Motion::default())
-        .insert_resource(save::Saver::default())
+        .insert_resource(save::Saver::new(shot_mode))
         .insert_resource(Shot {
             path: shot_path,
             rolled: false,
@@ -141,7 +138,8 @@ pub fn run() {
                 view::bob,
                 hud::paint_buttons,
                 hud::sync_scare_visibility,
-                fit_ui,
+                hud::fit_ui,
+                hud::enter_motion,
                 jump_to_stage,
             ),
         )
@@ -168,6 +166,21 @@ fn jump_once(run: &mut Run) {
     run.stage = stage.max(1);
     run.encounter = foe.min(necrom_rules::ENCOUNTERS_PER_STAGE - 1);
     run.revision += 1;
+}
+
+/// Pencere boyutu. `NECROM_SIZE=915x412` telefon yatay ekranını masaüstünde dener.
+fn window_size(shot_mode: bool) -> WindowResolution {
+    if let Ok(text) = std::env::var("NECROM_SIZE")
+        && let Some((w, h)) = text.split_once('x')
+        && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
+    {
+        return WindowResolution::new(w.max(320), h.max(240));
+    }
+    if shot_mode {
+        WindowResolution::new(1280, 720)
+    } else {
+        WindowResolution::new(1600, 900)
+    }
 }
 
 fn seed() -> u64 {
@@ -226,10 +239,6 @@ fn resolve_assets_path() -> String {
         .join("../../assets")
         .to_string_lossy()
         .into_owned()
-}
-
-pub fn persist_system(run: Res<RunState>, mut saver: ResMut<save::Saver>) {
-    save::persist(&run, &mut saver);
 }
 
 fn autopilot(mut run: ResMut<RunState>, mut dread: ResMut<horror::Dread>, mut shot: ResMut<Shot>) {
@@ -320,6 +329,7 @@ fn autopilot(mut run: ResMut<RunState>, mut dread: ResMut<horror::Dread>, mut sh
 fn apply_input(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
+    named: Res<ButtonInput<Key>>,
     mut intents: MessageReader<UiIntent>,
     mut run: ResMut<RunState>,
     mut motion: ResMut<Motion>,
@@ -346,11 +356,12 @@ fn apply_input(
     if keys.just_pressed(KeyCode::KeyK) && run.can_shatter_reroll() {
         queued.push(UiIntent::ShatterReroll);
     }
-    if keys.just_pressed(KeyCode::Escape) {
+    // Android geri tuşu Esc gibi davranır: açık paneli kapatır.
+    if keys.just_pressed(KeyCode::Escape) || named.just_pressed(Key::BrowserBack) {
         queued.push(UiIntent::Close);
     }
     if run.phase == Phase::Menu {
-        if keys.just_pressed(KeyCode::KeyQ) {
+        if keys.just_pressed(KeyCode::KeyQ) && !cfg!(target_os = "android") {
             queued.push(UiIntent::Quit);
         }
         if keys.just_pressed(KeyCode::KeyH) {
@@ -485,12 +496,4 @@ fn shot_capture(
         }
         commands.write_message(AppExit::Success);
     }
-}
-
-fn fit_ui(windows: Query<&Window, With<PrimaryWindow>>, mut scale: ResMut<UiScale>) {
-    let Ok(window) = windows.single() else {
-        return;
-    };
-    // telefonda yatay mantıksal yükseklik ~400: ölçek 0,55'e iner, düğmeler yine ~7 mm
-    scale.0 = (window.height() / 900.0).clamp(0.55, 2.2);
 }
